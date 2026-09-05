@@ -72414,7 +72414,7 @@ mod v100300_tests {
         let src = std::fs::read_to_string(
             "../infra/e2e-demo/sap-odata/docker-compose.yml",
         )
-        .unwrap();
+        .expect("docker-compose.yml should be readable");
         assert!(
             src.contains("json-server"),
             "docker-compose.yml should use json-server"
@@ -72430,6 +72430,15 @@ mod v100300_tests {
         assert!(
             std::path::Path::new("../infra/e2e-demo/sap-odata/mock/db.json").exists(),
             "mock/db.json should exist for json-server"
+        );
+    }
+
+    #[test]
+    fn cargo_toml_version_is_100_3_0() {
+        let content = include_str!("../Cargo.toml");
+        assert!(
+            content.contains("100.3.0"),
+            "Cargo.toml version should be 100.3.0 (v100.3.0)"
         );
     }
 }

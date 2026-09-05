@@ -72444,6 +72444,8 @@ mod v100300_tests {
 }
 
 mod v100400_tests {
+    // SAP 統合観点で両 primitive がまとめて登録済みであることを確認するグループテスト
+    // （個別確認は v100100_tests / v100200_tests でも実施済み）
     #[test]
     fn sap_http_primitives_are_registered() {
         let vm = include_str!("backend/vm.rs");
@@ -72457,16 +72459,26 @@ mod v100400_tests {
         );
     }
 
+    // include_str! によるソース文字列検索（コンパイル実行ではない）
     #[test]
-    fn sap_client_fav_compiles_without_error() {
+    fn sap_client_fav_references_http_primitives() {
         let src = include_str!("../../runes/sap-odata/client.fav");
         assert!(
             src.contains("Http.get_with_headers"),
-            "client.fav should use Http.get_with_headers"
+            "client.fav should reference Http.get_with_headers"
         );
         assert!(
             src.contains("Base64.encode"),
-            "client.fav should use Base64.encode"
+            "client.fav should reference Base64.encode"
+        );
+    }
+
+    #[test]
+    fn cargo_toml_version_is_100_4_0() {
+        let content = include_str!("../Cargo.toml");
+        assert!(
+            content.contains("100.4.0"),
+            "Cargo.toml version should be 100.4.0 (v100.4.0)"
         );
     }
 }

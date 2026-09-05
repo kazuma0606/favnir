@@ -14799,6 +14799,57 @@ fn vm_call_builtin(
                 }
             }
         }
+        "Http.get_with_headers" => {
+            if args.len() != 2 {
+                return Err("Http.get_with_headers requires 2 arguments".to_string());
+            }
+            let mut it = args.into_iter();
+            let url = vm_string(it.next().unwrap(), "Http.get_with_headers url")?;
+            let header_list = match it.next().unwrap() {
+                VMValue::List(fl) => fl,
+                other => {
+                    return Err(format!(
+                        "Http.get_with_headers expects List<(String,String)> headers, got {}",
+                        vmvalue_type_name(&other)
+                    ));
+                }
+            };
+            let mut req = ureq::get(&url);
+            for item in header_list.iter() {
+                if let VMValue::Record(rec) = item {
+                    let k = match rec.get("_0") {
+                        Some(VMValue::Str(s)) => s.clone(),
+                        _ => {
+                            return Err(
+                                "Http.get_with_headers: header key must be String".to_string()
+                            )
+                        }
+                    };
+                    let v = match rec.get("_1") {
+                        Some(VMValue::Str(s)) => s.clone(),
+                        _ => {
+                            return Err(
+                                "Http.get_with_headers: header value must be String".to_string()
+                            )
+                        }
+                    };
+                    req = req.set(&k, &v);
+                }
+            }
+            match req.call() {
+                Ok(resp) => {
+                    let body = resp
+                        .into_string()
+                        .map_err(|e| format!("Http.get_with_headers read error: {}", e))?;
+                    Ok(ok_vm(VMValue::Str(body)))
+                }
+                Err(ureq::Error::Status(status, resp)) => {
+                    let body = resp.into_string().unwrap_or_default();
+                    Ok(err_vm(VMValue::Str(format!("HTTP {}: {}", status, body))))
+                }
+                Err(ureq::Error::Transport(err)) => Ok(err_vm(VMValue::Str(err.to_string()))),
+            }
+        }
         "Http.post_raw_headers" => {
             if args.len() != 4 {
                 return Err("Http.post_raw_headers requires 4 arguments".to_string());

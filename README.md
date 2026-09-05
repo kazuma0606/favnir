@@ -142,6 +142,89 @@ favnir/
 
 ---
 
+## バージョン履歴インデックス
+
+主要マイルストーン一覧。詳細は [CHANGELOG.md](./CHANGELOG.md) を参照。
+
+| バージョン | マイルストーン | 主な機能 |
+|---|---|---|
+| v14.6.0 | Azure Blob Storage Rune | Azure Blob / AzureBlob（v14.5.0 も含む） |
+| v25.0 | v25.0 Milestone | v1 release 相当の安定化 |
+| v26.0 | v26.0 Milestone | 言語安定化 |
+| v27.0 | v27.0 Milestone | 追加 Rune |
+| v28.0 | v28.0 Milestone | Data Lakehouse（v28.0.0） |
+| v29.0 | v29.0 Milestone | Observability First（v29.0.0） |
+| v30.0 | v30.0 Milestone | Ecosystem Maturity 宣言 |
+| v31.0 | v31.0 Milestone | Real-World Readiness |
+| v32.0 | v32.0 Milestone | Language Polish |
+| v33.0 | v33.0 Milestone | Language Power |
+| v34 | v34 Milestone | v34 Performance（v34.5 ctx migration series） |
+| v35 | v35 Milestone | v35 Production Ready |
+| v36.0 | Deployment Story | デプロイ戦略（Deployment Story） |
+| v37.0 | Data Quality First | Data Quality / データ品質 |
+| v38.0 | Multi-Source ETL | 複数ソース統合 |
+| v39.0 | Intelligence & Assistance | AI 支援 ETL |
+| v40.0 | Enterprise Governance | ガバナンス |
+| v41.0 | Streaming Foundations | streaming 基盤 |
+| v42.0 | Type Precision | 型精度向上 |
+| v43.0 | Real-Time Power | リアルタイム処理 |
+| v44.0 | Language Expressiveness | 言語表現力（v44.0） |
+| v45.0 | Precision & Flow | 精度とフロー（v45.0） |
+| v46.0 | Language Refinement | 言語精錬 |
+| v47.0 | Developer Experience | 開発者体験 1.0 |
+| v48.0 | Standard Library 2.0 | stdlib 拡充 |
+| v49.0 | Module & Package 2.0 | モジュール・package system（fav add） |
+| v50.0 | Language Maturity | 言語成熟 |
+| v51.0 | DX 3.0 | Developer Experience 3.0 |
+| v52.0 | Performance & Scale | パフォーマンス・スケール |
+| v53.0 | Data Quality | データ品質 2.0 |
+| v54.0 | Integration Sprint | 統合スプリント |
+| v54.1 | Production 3.0 準備 | v54.1 安定化 |
+| v54.6 | Production 3.0 | Production 3.0 宣言 |
+| v55.0 | Production 3.0 | 本番運用 3.0（Production 3.0） |
+| v56.0 | Streaming Native 2.0 | ネイティブストリーミング 2.0 |
+| v57.0 | Language Power 2.0 | 言語パワー 2.0 |
+| v58.0 | Enterprise Security | セキュリティ強化 |
+| v59.0 | Governance & Deployment 2.0 | ガバナンス 2.0 |
+| v59.7 | Enterprise 1.0 | エンタープライズ 1.0 |
+| v60.0 | Enterprise 1.0 | Enterprise 1.0 宣言 |
+| v61.0 | Developer Experience 2.0 | DX 2.0 |
+| v62.0.0 | Language Polish | 言語磨き（v62.0.0） |
+| v63.0.0 | AOT Native | AOT ネイティブコンパイル（v63.0.0）、native build |
+| v64.0.0 | Incremental & Scale | インクリメンタルコンパイル（v64.0.0） |
+| v65.0 | Performance 1.0 | パフォーマンス 1.0 |
+| v66.0 | Math & Science | 数値計算（v66.0） |
+| v67.0 | AI-Native | AI ネイティブ統合（v67.0） |
+| v68.0 | Developer Intelligence | 開発者インテリジェンス（v68.0） |
+| v69.0 | Distributed Favnir | 分散実行 |
+| v70.0 | Intelligent ETL | インテリジェント ETL（v70.0）、NaN-boxing、pushdown / プッシュダウン |
+| v71.0 | Language Complete | 言語完成 |
+| v72.0 | Type System 2.0 | 型システム 2.0（v72.0） |
+| v73.0 | Developer Experience 2.0 | DX 2.0 宣言（v73.0）、coverage / カバレッジ、DAP / デバッガー |
+| v74.0 | Production Proven | 本番実績 |
+| v75.0 | Favnir 2.0 | Favnir 2.0 宣言（v75.0） |
+| v76.0 | Temporal | 時系列処理、Temporal |
+| v77.0 | Provenance | データ来歴（Provenance） |
+| v78.0 | Verifiable Pipelines | 検証可能パイプライン（v78.0） |
+| v79.0 | Execution Effects | エフェクト実行（Execution Effects） |
+| v80.0 | Favnir 3.0 | Favnir 3.0 宣言 |
+| v82.0 | QualityGate | 品質ゲート |
+| v83.0 | ContractRegistry | 契約レジストリ |
+| v84.0 | fav observe | 観測コマンド（fav observe）、OpenTelemetry / OTel、orchestrate / DAG |
+| v85.0 | Favnir 4.0 | Favnir 4.0 宣言、VM in Favnir |
+| v90.0 | SAP Integration | SAP Integration 1.0、SapQueryClient / OData Query |
+| v92.0 | SAP Advanced | SAP Advanced 機能、Metadata Infer |
+| v95.0 | SAP Advanced | SAP Advanced Platform |
+| v96.0 | SAP Real-time | SAP Real-time データ処理（SAP Real-time） |
+| v97.0 | SAP Multi-system | SAP Multi-system 連携 |
+| v98.0 | SAP Workflow 1.0 | SAP ワークフロー（SAP Workflow 1.0） |
+| v99.0 | SAP Analytics | SAP Analytics 1.0 |
+| v100.0 | Favnir SAP Platform 1.0 | schema / effect inference / bounded generics、streaming / native |
+
+**言語機能キーワード**: f-string（`f"`）、record spread（`...`）、bounded generics、effect inference、package system、schema、streaming、native build、NaN-boxing、pushdown、DAP、coverage、OTel、fav observe、ContractRegistry、QualityGate、Distributed Favnir、Verifiable Pipelines、Temporal、Provenance、Execution Effects、VM in Favnir、AOT Native、Incremental & Scale
+
+---
+
 ## ライセンス
 
 MIT

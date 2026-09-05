@@ -4,6 +4,17 @@ Favnir のバージョン履歴。形式は [Keep a Changelog](https://keepachan
 
 ---
 
+## [v100.1.0] — 2026-09-05 — `Http.get_with_headers` VM 実装
+
+### Added
+- `fav/src/backend/vm.rs` — `"Http.get_with_headers"` ディスパッチを追加（`List<(String,String)>` 形式のヘッダーリストを受け取り SAP OData HTTP GET を実行）
+- `fav/src/driver.rs` — `mod v100100_tests`（2 テスト）追加（合計 4,281）
+
+### Changed
+- `fav/Cargo.toml` — version を `100.0.0` → `100.1.0` に更新
+
+---
+
 ## [v100.0.0] — 2026-09-04 — Favnir SAP Platform 1.0 宣言 ★大クリーンアップ
 
 ### Added

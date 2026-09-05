@@ -4,6 +4,18 @@ Favnir のバージョン履歴。形式は [Keep a Changelog](https://keepachan
 
 ---
 
+## [v100.3.0] — 2026-09-05 — docker-compose.yml mock サーバーを `json-server` に差し替え
+
+### Added
+- `infra/e2e-demo/sap-odata/mock/db.json` — json-server 用統合 JSON を新規作成（BusinessPartnerCollection / SalesOrderCollection 各 10 件）
+- `fav/src/driver.rs` — `mod v100300_tests`（2 テスト）追加（合計 4,285）
+
+### Changed
+- `infra/e2e-demo/sap-odata/docker-compose.yml` — `@sap-ux/mockserver-main`（存在しない）を `json-server` に差し替え。volumes を `./mock:/app` に変更し `db.json` を直接マウント
+- `fav/Cargo.toml` — version を `100.2.0` → `100.3.0` に更新
+
+---
+
 ## [v100.2.0] — 2026-09-05 — `Base64.encode` / `Base64.decode` VM 実装
 
 ### Added

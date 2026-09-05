@@ -49872,7 +49872,7 @@ mod v62000_tests {
     fn cargo_toml_version_is_62_0_0() {
         let cargo = include_str!("../Cargo.toml");
         assert!(
-            cargo.contains("version = \"100.2.0\""),
+            cargo.contains("version = \"100.3.0\""),
             "Cargo.toml should contain version = \"90.0.0\"; content snippet: {:?}",
             &cargo[..200.min(cargo.len())]
         );
@@ -49916,7 +49916,7 @@ mod v70000_tests {
     fn cargo_toml_version_is_70_0_0() {
         let src = include_str!("../Cargo.toml");
         assert!(
-            src.contains("version = \"100.2.0\""),
+            src.contains("version = \"100.3.0\""),
             "Cargo.toml should declare version 70.0.0"
         );
     }
@@ -50113,7 +50113,7 @@ mod v69000_tests {
     fn cargo_toml_version_is_69_0_0() {
         let toml = include_str!("../Cargo.toml");
         assert!(
-            toml.contains("version = \"100.2.0\""),
+            toml.contains("version = \"100.3.0\""),
             "Cargo.toml should have version 70.0.0: {}",
             &toml[..200.min(toml.len())]
         );
@@ -50355,7 +50355,7 @@ mod v68000_tests {
     fn cargo_toml_version_is_68_0_0() {
         let toml = include_str!("../Cargo.toml");
         assert!(
-            toml.contains("version = \"100.2.0\""),
+            toml.contains("version = \"100.3.0\""),
             "Cargo.toml should have version 70.0.0: {}",
             &toml[..200.min(toml.len())]
         );
@@ -50594,7 +50594,7 @@ mod v67000_tests {
     fn cargo_toml_version_is_67_0_0() {
         let toml = include_str!("../Cargo.toml");
         assert!(
-            toml.contains("version = \"100.2.0\""),
+            toml.contains("version = \"100.3.0\""),
             "Cargo.toml should have version 70.0.0: {}",
             &toml[..200.min(toml.len())]
         );
@@ -50921,7 +50921,7 @@ mod v66000_tests {
     fn cargo_toml_version_is_66_0_0() {
         let toml = include_str!("../Cargo.toml");
         assert!(
-            toml.contains("version = \"100.2.0\""),
+            toml.contains("version = \"100.3.0\""),
             "Cargo.toml should have version 70.0.0: {}",
             &toml[..200.min(toml.len())]
         );
@@ -51196,7 +51196,7 @@ mod v65000_tests {
     fn cargo_toml_version_is_65_0_0() {
         let toml = include_str!("../Cargo.toml");
         assert!(
-            toml.contains("version = \"100.2.0\""),
+            toml.contains("version = \"100.3.0\""),
             "Cargo.toml should have version 70.0.0: {}",
             &toml[..200.min(toml.len())]
         );
@@ -51589,7 +51589,7 @@ mod v64000_tests {
     fn cargo_toml_version_is_64_0_0() {
         let toml = include_str!("../Cargo.toml");
         assert!(
-            toml.contains("version = \"100.2.0\""),
+            toml.contains("version = \"100.3.0\""),
             "Cargo.toml should have version 70.0.0: {}",
             &toml[..toml.len().min(200)]
         );
@@ -51982,7 +51982,7 @@ mod v63000_tests {
     fn cargo_toml_version_is_63_0_0() {
         let cargo = include_str!("../Cargo.toml");
         assert!(
-            cargo.contains("version = \"100.2.0\""),
+            cargo.contains("version = \"100.3.0\""),
             "Cargo.toml should contain version = \"71.4.0\"; got: {:?}",
             &cargo[..200.min(cargo.len())]
         );
@@ -52765,7 +52765,7 @@ mod v61000_tests {
     fn cargo_toml_version_is_61_0_0() {
         let content = include_str!("../Cargo.toml");
         assert!(
-            content.contains("version = \"100.2.0\""),
+            content.contains("version = \"100.3.0\""),
             "Cargo.toml should declare version 67.0.0; got snippet: {:?}",
             &content[..content.len().min(200)]
         );
@@ -53229,7 +53229,7 @@ mod v60000_tests {
     fn cargo_toml_version_is_60_0_0() {
         let cargo_toml = include_str!("../Cargo.toml");
         assert!(
-            cargo_toml.contains("version = \"100.2.0\""),
+            cargo_toml.contains("version = \"100.3.0\""),
             "Cargo.toml version should be 75.1.0"
         );
     }
@@ -53271,7 +53271,7 @@ mod v59900_tests {
     fn cargo_toml_version_is_59_9_0() {
         let cargo_toml = include_str!("../Cargo.toml");
         assert!(
-            cargo_toml.contains("version = \"100.2.0\""),
+            cargo_toml.contains("version = \"100.3.0\""),
             "Cargo.toml version should be 75.1.0"
         );
     }
@@ -53470,7 +53470,7 @@ mod v59000_tests {
     fn cargo_toml_version_is_59_0_0() {
         let cargo_toml = include_str!("../Cargo.toml");
         assert!(
-            cargo_toml.contains("version = \"100.2.0\""),
+            cargo_toml.contains("version = \"100.3.0\""),
             "Cargo.toml version should be 75.1.0"
         );
     }
@@ -53497,7 +53497,7 @@ mod v58900_tests {
     #[test]
     fn cargo_toml_version_is_58_9_0() {
         let cargo_toml = include_str!("../Cargo.toml");
-        assert!(cargo_toml.contains("version = \"100.2.0\""), "Cargo.toml version should be 75.1.0");
+        assert!(cargo_toml.contains("version = \"100.3.0\""), "Cargo.toml version should be 75.1.0");
     }
     #[test]
     fn governance_overview_exists() {
@@ -53680,7 +53680,7 @@ mod v58000_tests {
     #[test]
     fn cargo_toml_version_is_58_0_0() {
         let cargo_toml = include_str!("../Cargo.toml");
-        assert!(cargo_toml.contains("version = \"100.2.0\""), "Cargo.toml version should be 75.1.0");
+        assert!(cargo_toml.contains("version = \"100.3.0\""), "Cargo.toml version should be 75.1.0");
     }
     #[test]
     fn changelog_has_v58_0_0() {
@@ -53705,7 +53705,7 @@ mod v57900_tests {
     #[test]
     fn cargo_toml_version_is_57_9_0() {
         let cargo_toml = include_str!("../Cargo.toml");
-        assert!(cargo_toml.contains("version = \"100.2.0\""), "Cargo.toml version should be 75.1.0");
+        assert!(cargo_toml.contains("version = \"100.3.0\""), "Cargo.toml version should be 75.1.0");
     }
     #[test]
     fn enterprise_security_overview_exists() {
@@ -53920,7 +53920,7 @@ mod v57000_tests {
     #[test]
     fn cargo_toml_version_is_57_0_0() {
         let cargo_toml = include_str!("../Cargo.toml");
-        assert!(cargo_toml.contains("version = \"100.2.0\""), "Cargo.toml version should be 75.1.0");
+        assert!(cargo_toml.contains("version = \"100.3.0\""), "Cargo.toml version should be 75.1.0");
     }
     #[test]
     fn changelog_has_v57_0_0() {
@@ -53945,7 +53945,7 @@ mod v56900_tests {
     #[test]
     fn cargo_toml_version_is_56_9_0() {
         let cargo_toml = include_str!("../Cargo.toml");
-        assert!(cargo_toml.contains("version = \"100.2.0\""), "Cargo.toml version should be 75.1.0");
+        assert!(cargo_toml.contains("version = \"100.3.0\""), "Cargo.toml version should be 75.1.0");
     }
     #[test]
     fn language_power2_overview_exists() {
@@ -54100,7 +54100,7 @@ mod v56300_tests {
     #[test]
     fn cargo_toml_version_is_56_3_0() {
         let cargo_toml = include_str!("../Cargo.toml");
-        assert!(cargo_toml.contains("version = \"100.2.0\""), "Cargo.toml version should be 75.1.0");
+        assert!(cargo_toml.contains("version = \"100.3.0\""), "Cargo.toml version should be 75.1.0");
     }
     #[test]
     fn row_poly_generic_fn() {
@@ -58285,7 +58285,7 @@ mod v71000_tests {
     fn cargo_toml_version_is_71_2_0() {
         let src = include_str!("../Cargo.toml");
         assert!(
-            src.contains("version = \"100.2.0\""),
+            src.contains("version = \"100.3.0\""),
             "Cargo.toml should declare version 73.7.0"
         );
     }
@@ -59230,7 +59230,7 @@ mod v72000_tests {
     #[test]
     fn cargo_toml_version_is_current() {
         let src = include_str!("../Cargo.toml");
-        assert!(src.contains("version = \"100.2.0\""), "Cargo.toml should declare version 73.7.0");
+        assert!(src.contains("version = \"100.3.0\""), "Cargo.toml should declare version 73.7.0");
     }
 
     #[test]
@@ -59710,7 +59710,7 @@ mod v73000_tests {
         // アサート値は新バージョンリリース時に replace_all で常に最新バージョンに更新される設計。
         // 現在バージョンの正確な検証は v74000_tests::cargo_toml_version_is_74_0_0 が担う。
         let cargo_toml = include_str!("../Cargo.toml");
-        assert!(cargo_toml.contains("version = \"100.2.0\""),
+        assert!(cargo_toml.contains("version = \"100.3.0\""),
             "Cargo.toml version should be 75.1.0");
     }
 
@@ -60783,7 +60783,7 @@ mod v74000_tests {
     #[test]
     fn cargo_toml_version_is_74_0_0() {
         let cargo_toml = include_str!("../Cargo.toml");
-        assert!(cargo_toml.contains("version = \"100.2.0\""),
+        assert!(cargo_toml.contains("version = \"100.3.0\""),
             "Cargo.toml version should be 75.1.0");
     }
 
@@ -61383,7 +61383,7 @@ mod v75000_tests {
         // NOTE: この関数名は「v75.1.0 スプリントで追加されたテスト」を示す。
         // アサート値は新バージョンリリース時に replace_all で常に最新バージョンに更新される設計。
         let cargo_toml = include_str!("../Cargo.toml");
-        assert!(cargo_toml.contains("version = \"100.2.0\""),
+        assert!(cargo_toml.contains("version = \"100.3.0\""),
             "Cargo.toml version should be 75.1.0");
     }
 
@@ -62461,7 +62461,7 @@ mod v76000_tests {
         // NOTE: この関数名は「v76.0.0 スプリントで追加されたテスト」を示す。
         // アサート値は新バージョンリリース時に replace_all で常に最新バージョンに更新される設計。
         let content = include_str!("../Cargo.toml");
-        assert!(content.contains("version = \"100.2.0\""));
+        assert!(content.contains("version = \"100.3.0\""));
     }
 
     #[test]
@@ -63254,7 +63254,7 @@ mod v77000_tests {
         // NOTE: この関数名は「v77.0.0 スプリントで追加されたテスト」を示す。
         // アサート値は新バージョンリリース時に replace_all で常に最新バージョンに更新される設計。
         let content = include_str!("../Cargo.toml");
-        assert!(content.contains("version = \"100.2.0\""));
+        assert!(content.contains("version = \"100.3.0\""));
     }
 
     #[test]
@@ -64252,7 +64252,7 @@ mod v78000_tests {
     fn cargo_toml_version_is_78_0_0() {
         // Cargo.toml は fav/Cargo.toml → driver.rs からの相対パスは "../Cargo.toml"
         let content = include_str!("../Cargo.toml");
-        assert!(content.contains("version = \"100.2.0\""));
+        assert!(content.contains("version = \"100.3.0\""));
     }
 
     #[test]
@@ -65306,7 +65306,7 @@ mod v79000_tests {
     #[test]
     fn cargo_toml_version_is_79_0_0() {
         let toml = include_str!("../Cargo.toml");
-        assert!(toml.contains("version = \"100.2.0\""), "Cargo.toml version must be 80.0.0");
+        assert!(toml.contains("version = \"100.3.0\""), "Cargo.toml version must be 80.0.0");
     }
 
     #[test]
@@ -65535,7 +65535,7 @@ mod v80000_tests {
 
     #[test]
     fn cargo_toml_version_is_80_0_0() {
-        assert!(CARGO_TOML.contains("version = \"100.2.0\""), "Cargo.toml must be bumped to 80.0.0");
+        assert!(CARGO_TOML.contains("version = \"100.3.0\""), "Cargo.toml must be bumped to 80.0.0");
     }
 
     #[test]
@@ -66163,7 +66163,7 @@ mod v81000_tests {
         // 宣言バージョンの確認。Cargo.toml のバージョンは各宣言時に
         // 最新版へ一括更新されるため、現在の宣言バージョン (84.0.0) を検証する。
         let toml = fs::read_to_string("Cargo.toml").expect("Cargo.toml must exist");
-        assert!(toml.contains("version = \"100.2.0\""),
+        assert!(toml.contains("version = \"100.3.0\""),
             "Cargo.toml should have version 84.0.0 (current declaration)");
     }
 
@@ -66712,7 +66712,7 @@ mod v82000_tests {
         // 宣言バージョンの確認。Cargo.toml のバージョンは各宣言時に
         // 最新版へ一括更新されるため、現在の宣言バージョン (84.0.0) を検証する。
         let toml = fs::read_to_string("Cargo.toml").expect("Cargo.toml must exist");
-        assert!(toml.contains("version = \"100.2.0\""),
+        assert!(toml.contains("version = \"100.3.0\""),
             "Cargo.toml should have version 84.0.0 (current declaration)");
     }
 
@@ -67434,7 +67434,7 @@ mod v83000_tests {
         // 最新版へ一括更新されるため、現在の宣言バージョン (84.0.0) を検証する。
         let content = include_str!("../Cargo.toml");
         assert!(
-            content.contains("version = \"100.2.0\""),
+            content.contains("version = \"100.3.0\""),
             "Cargo.toml should have version 84.0.0 (current declaration)"
         );
     }
@@ -68138,7 +68138,7 @@ mod v84000_tests {
     #[test]
     fn cargo_toml_version_is_84_0_0() {
         let content = include_str!("../Cargo.toml");
-        assert!(content.contains("version = \"100.2.0\""), "Cargo.toml should have version 84.0.0");
+        assert!(content.contains("version = \"100.3.0\""), "Cargo.toml should have version 84.0.0");
     }
 
     #[test]
@@ -68330,7 +68330,7 @@ mod v85000_tests {
     #[test]
     fn cargo_toml_version_is_85_0_0() {
         let content = include_str!("../Cargo.toml");
-        assert!(content.contains("version = \"100.2.0\""), "Cargo.toml should have version = \"90.0.0\"");
+        assert!(content.contains("version = \"100.3.0\""), "Cargo.toml should have version = \"90.0.0\"");
     }
 
     #[test]
@@ -68591,7 +68591,7 @@ mod v86000_tests {
     fn cargo_toml_version_is_86_0_0() {
         let content = include_str!("../Cargo.toml");
         assert!(
-            content.contains("version = \"100.2.0\""),
+            content.contains("version = \"100.3.0\""),
             "Cargo.toml should have version = \"90.0.0\""
         );
     }
@@ -68840,7 +68840,7 @@ mod v87000_tests {
     #[test]
     fn cargo_toml_version_is_87_0_0() {
         let content = include_str!("../Cargo.toml");
-        assert!(content.contains("version = \"100.2.0\""), "Cargo.toml version should be 90.0.0");
+        assert!(content.contains("version = \"100.3.0\""), "Cargo.toml version should be 90.0.0");
     }
 
     #[test]
@@ -69016,7 +69016,7 @@ mod v88000_tests {
     #[test]
     fn cargo_toml_version_is_88_0_0() {
         let content = include_str!("../Cargo.toml");
-        assert!(content.contains("version = \"100.2.0\""), "Cargo.toml version should be 90.0.0");
+        assert!(content.contains("version = \"100.3.0\""), "Cargo.toml version should be 90.0.0");
     }
     #[test]
     fn changelog_has_v88_0_0() {
@@ -69220,7 +69220,7 @@ mod v89000_tests {
     #[test]
     fn cargo_toml_version_is_89_0_0() {
         let content = include_str!("../Cargo.toml");
-        assert!(content.contains("version = \"100.2.0\""), "Cargo.toml version should be 90.0.0");
+        assert!(content.contains("version = \"100.3.0\""), "Cargo.toml version should be 90.0.0");
     }
     #[test]
     fn changelog_has_v89_0_0() {
@@ -69455,7 +69455,7 @@ mod v90000_tests {
     fn cargo_toml_version_is_90_0_0() {
         let content = std::fs::read_to_string("Cargo.toml")
             .expect("Cargo.toml should exist");
-        assert!(content.contains("version = \"100.2.0\""),
+        assert!(content.contains("version = \"100.3.0\""),
             "Cargo.toml should have version 94.0.0 (v94.0.0 への移行完了)");
     }
 
@@ -69776,7 +69776,7 @@ mod v91000_tests {
     fn cargo_toml_version_is_91_0_0() {
         let content = std::fs::read_to_string("Cargo.toml").expect("Cargo.toml should exist");
         assert!(
-            content.contains("version = \"100.2.0\""),
+            content.contains("version = \"100.3.0\""),
             "Cargo.toml version should be 94.0.0"
         );
     }
@@ -70105,7 +70105,7 @@ mod v92000_tests {
     fn cargo_toml_version_is_92_0_0() {
         let content = std::fs::read_to_string("Cargo.toml").expect("Cargo.toml should exist");
         assert!(
-            content.contains("version = \"100.2.0\""),
+            content.contains("version = \"100.3.0\""),
             "Cargo.toml version should be 94.0.0"
         );
     }
@@ -70912,7 +70912,7 @@ mod v95000_tests {
     fn cargo_toml_version_is_95_0_0() {
         let content = include_str!("../Cargo.toml");
         assert!(
-            content.contains("version = \"100.2.0\""),
+            content.contains("version = \"100.3.0\""),
             "Cargo.toml should have version 99.0.0"
         );
     }
@@ -71216,7 +71216,7 @@ mod v96000_tests {
     fn cargo_toml_version_is_96_0_0() {
         let content = include_str!("../Cargo.toml");
         assert!(
-            content.contains("version = \"100.2.0\""),
+            content.contains("version = \"100.3.0\""),
             "Cargo.toml should have version 99.0.0"
         );
     }
@@ -71481,7 +71481,7 @@ mod v97000_tests {
     fn cargo_toml_version_is_97_0_0() {
         let content = include_str!("../Cargo.toml");
         assert!(
-            content.contains("version = \"100.2.0\""),
+            content.contains("version = \"100.3.0\""),
             "Cargo.toml should contain version 99.0.0"
         );
     }
@@ -71723,7 +71723,7 @@ mod v98000_tests {
     fn cargo_toml_version_is_98_0_0() {
         let content = include_str!("../Cargo.toml");
         assert!(
-            content.contains("version = \"100.2.0\""),
+            content.contains("version = \"100.3.0\""),
             "Cargo.toml should contain version = \"99.0.0\""
         );
     }
@@ -71971,7 +71971,7 @@ mod v99000_tests {
     fn cargo_toml_version_is_99_0_0() {
         let content = include_str!("../Cargo.toml");
         assert!(
-            content.contains("version = \"100.2.0\""),
+            content.contains("version = \"100.3.0\""),
             "Cargo.toml should declare version 99.0.0"
         );
     }
@@ -72332,8 +72332,8 @@ mod v100000_tests {
     fn cargo_toml_version_is_100_0_0() {
         let content = include_str!("../Cargo.toml");
         assert!(
-            content.contains("100.2.0"),
-            "Cargo.toml version should be 100.2.0 (v100.2.0)"
+            content.contains("100.3.0"),
+            "Cargo.toml version should be 100.3.0 (v100.3.0)"
         );
     }
 
@@ -72382,8 +72382,8 @@ mod v100100_tests {
     fn cargo_toml_version_is_100_1_0() {
         let content = include_str!("../Cargo.toml");
         assert!(
-            content.contains("100.2.0"),
-            "Cargo.toml version should be 100.2.0 (v100.2.0)"
+            content.contains("100.3.0"),
+            "Cargo.toml version should be 100.3.0 (v100.3.0)"
         );
     }
 }
@@ -72402,8 +72402,34 @@ mod v100200_tests {
     fn cargo_toml_version_is_100_2_0() {
         let content = include_str!("../Cargo.toml");
         assert!(
-            content.contains("100.2.0"),
-            "Cargo.toml version should be 100.2.0 (v100.2.0)"
+            content.contains("100.3.0"),
+            "Cargo.toml version should be 100.3.0 (v100.3.0)"
+        );
+    }
+}
+
+mod v100300_tests {
+    #[test]
+    fn docker_compose_uses_json_server() {
+        let src = std::fs::read_to_string(
+            "../infra/e2e-demo/sap-odata/docker-compose.yml",
+        )
+        .unwrap();
+        assert!(
+            src.contains("json-server"),
+            "docker-compose.yml should use json-server"
+        );
+        assert!(
+            !src.contains("@sap-ux/mockserver-main"),
+            "docker-compose.yml should not contain @sap-ux/mockserver-main"
+        );
+    }
+
+    #[test]
+    fn mock_db_json_exists() {
+        assert!(
+            std::path::Path::new("../infra/e2e-demo/sap-odata/mock/db.json").exists(),
+            "mock/db.json should exist for json-server"
         );
     }
 }

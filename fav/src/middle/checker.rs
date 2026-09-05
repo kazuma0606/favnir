@@ -6527,6 +6527,13 @@ impl Checker {
             }
             ("List", "unzip") => Some(Type::Unknown),
 
+            // Base64
+            ("Base64", "encode") => Some(Type::String),
+            ("Base64", "decode") => Some(Type::Result(
+                Box::new(Type::List(Box::new(Type::Int))),
+                Box::new(Type::String),
+            )),
+
             // String
             ("String", "trim")
             | ("String", "lower")

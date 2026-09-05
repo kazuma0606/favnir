@@ -72484,6 +72484,7 @@ mod v100400_tests {
 }
 
 mod v100500_tests {
+    // use super::* は不要（外部シンボル未使用）
     #[test]
     fn sap_e2e_mock_data_files_exist() {
         let base = "../infra/e2e-demo/sap-odata/mock";

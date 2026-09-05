@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Run from repository root: bash infra/e2e-demo/sap-odata/scripts/run-e2e.sh
 set -euo pipefail
 
 COMPOSE="infra/e2e-demo/sap-odata/docker-compose.yml"
@@ -9,14 +10,19 @@ echo "Starting mock server..."
 docker compose -f "$COMPOSE" up -d sap-mock
 
 echo "Waiting for mock server..."
+READY=0
 for i in $(seq 1 30); do
     if curl -sf "$URL" > /dev/null 2>&1; then
-        echo "Mock server ready."
+        READY=1
         break
     fi
     sleep 1
 done
-curl -sf "$URL" > /dev/null 2>&1 || { echo "ERROR: Mock server did not start in time."; exit 1; }
+if [ "$READY" -eq 0 ]; then
+    echo "ERROR: Mock server did not start in time."
+    exit 1
+fi
+echo "Mock server ready."
 
 echo "Mock data available at: $URL"
 echo "Run pipeline with: fav run infra/e2e-demo/sap-odata/pipeline.fav"

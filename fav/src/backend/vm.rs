@@ -14816,24 +14816,33 @@ fn vm_call_builtin(
             };
             let mut req = ureq::get(&url);
             for item in header_list.iter() {
-                if let VMValue::Record(rec) = item {
-                    let k = match rec.get("_0") {
-                        Some(VMValue::Str(s)) => s.clone(),
-                        _ => {
-                            return Err(
-                                "Http.get_with_headers: header key must be String".to_string()
-                            )
-                        }
-                    };
-                    let v = match rec.get("_1") {
-                        Some(VMValue::Str(s)) => s.clone(),
-                        _ => {
-                            return Err(
-                                "Http.get_with_headers: header value must be String".to_string()
-                            )
-                        }
-                    };
-                    req = req.set(&k, &v);
+                match item {
+                    VMValue::Record(rec) => {
+                        let k = match rec.get("_0") {
+                            Some(VMValue::Str(s)) => s.clone(),
+                            _ => {
+                                return Err(
+                                    "Http.get_with_headers: header key must be String".to_string(),
+                                )
+                            }
+                        };
+                        let v = match rec.get("_1") {
+                            Some(VMValue::Str(s)) => s.clone(),
+                            _ => {
+                                return Err(
+                                    "Http.get_with_headers: header value must be String"
+                                        .to_string(),
+                                )
+                            }
+                        };
+                        req = req.set(&k, &v);
+                    }
+                    other => {
+                        return Err(format!(
+                            "Http.get_with_headers: each header must be (String,String) tuple, got {}",
+                            vmvalue_type_name(other)
+                        ));
+                    }
                 }
             }
             match req.call() {
@@ -14847,7 +14856,15 @@ fn vm_call_builtin(
                     let body = resp.into_string().unwrap_or_default();
                     Ok(err_vm(VMValue::Str(format!("HTTP {}: {}", status, body))))
                 }
-                Err(ureq::Error::Transport(err)) => Ok(err_vm(VMValue::Str(err.to_string()))),
+                Err(ureq::Error::Transport(err)) => {
+                    let msg = err.to_string();
+                    let prefix = if msg.to_ascii_lowercase().contains("timed out") {
+                        "timeout: "
+                    } else {
+                        ""
+                    };
+                    Ok(err_vm(VMValue::Str(format!("{}{}", prefix, msg))))
+                }
             }
         }
         "Http.post_raw_headers" => {

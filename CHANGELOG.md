@@ -4,6 +4,18 @@ Favnir のバージョン履歴。形式は [Keep a Changelog](https://keepachan
 
 ---
 
+## [v100.2.0] — 2026-09-05 — `Base64.encode` / `Base64.decode` VM 実装
+
+### Added
+- `fav/src/backend/vm.rs` — `"Base64.encode"` ディスパッチを追加（`String.base64_encode` のエイリアス、SAP Basic 認証ヘッダー生成に使用）
+- `fav/src/backend/vm.rs` — `"Base64.decode"` ディスパッチを追加（`String.base64_decode` のエイリアス）
+- `fav/src/driver.rs` — `mod v100200_tests`（2 テスト）追加（合計 4,283）
+
+### Changed
+- `fav/Cargo.toml` — version を `100.1.0` → `100.2.0` に更新
+
+---
+
 ## [v100.1.0] — 2026-09-05 — `Http.get_with_headers` VM 実装
 
 ### Added

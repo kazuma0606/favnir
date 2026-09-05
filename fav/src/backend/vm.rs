@@ -14919,6 +14919,31 @@ fn vm_call_builtin(
                 }
             }
         }
+        "Base64.encode" => {
+            if args.len() != 1 {
+                return Err("Base64.encode requires 1 argument".to_string());
+            }
+            let s = vm_string(args.into_iter().next().unwrap(), "Base64.encode")?;
+            use base64::Engine;
+            Ok(VMValue::Str(
+                base64::engine::general_purpose::STANDARD.encode(s.as_bytes()),
+            ))
+        }
+        "Base64.decode" => {
+            if args.len() != 1 {
+                return Err("Base64.decode requires 1 argument".to_string());
+            }
+            let s = vm_string(args.into_iter().next().unwrap(), "Base64.decode")?;
+            use base64::Engine;
+            match base64::engine::general_purpose::STANDARD.decode(s.as_bytes()) {
+                Ok(bytes) => {
+                    let list: Vec<VMValue> =
+                        bytes.into_iter().map(|b| VMValue::Int(b as i64)).collect();
+                    Ok(ok_vm(VMValue::List(FavList::new(list))))
+                }
+                Err(e) => Ok(err_vm(VMValue::Str(e.to_string()))),
+            }
+        }
         "String.base64_encode" => {
             if args.len() != 1 {
                 return Err("String.base64_encode requires 1 argument".to_string());

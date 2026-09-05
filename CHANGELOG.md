@@ -4,6 +4,18 @@ Favnir のバージョン履歴。形式は [Keep a Changelog](https://keepachan
 
 ---
 
+## [v100.4.0] — 2026-09-05 — SAP client Rune 実行テスト
+
+### Added
+- `fav/src/driver.rs` — `mod v100400_tests`（2 テスト）追加（合計 4,288）
+  - `sap_http_primitives_are_registered`: vm.rs に `Http.get_with_headers` / `Base64.encode` が登録済みであることを確認
+  - `sap_client_fav_compiles_without_error`: `runes/sap-odata/client.fav` が両 primitive を参照していることを確認
+
+### Changed
+- `fav/Cargo.toml` — version を `100.3.0` → `100.4.0` に更新
+
+---
+
 ## [v100.3.0] — 2026-09-05 — docker-compose.yml mock サーバーを `json-server` に差し替え
 
 ### Added

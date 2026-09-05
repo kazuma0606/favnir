@@ -1,6 +1,6 @@
 [package]
 name = "fav"
-version = "100.3.0"
+version = "100.4.0"
 edition = "2024"
 
 [[bin]]

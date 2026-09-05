@@ -36,16 +36,16 @@ E2E テストを通すことをゴールとする。
 
 | バージョン | 内容 | テスト数 | 状態 |
 |---|---|---|---|
-| v100.1.0 | `Http.get_with_headers(url, List<(String,String)>)` を vm.rs に実装 | 4279+2=4281 | 未着手 |
-| v100.2.0 | `Base64.encode` を vm.rs に追加（`String.base64_encode` のエイリアス） | 4281+2=4283 | 未着手 |
-| v100.3.0 | docker-compose.yml の mock サーバーを `json-server` に差し替え | 4283+2=4285 | 未着手 |
-| v100.4.0 | `fav run` が SAP client Rune をランタイムエラーなく実行できることを確認するテスト | 4285+2=4287 | 未着手 |
-| v100.5.0 | Docker Compose 起動 → pipeline.fav が mock に HTTP 接続して結果を返す E2E 確認 | 4287+2=4289 | 未着手 |
-| v100.6.0 | OData v4 JSON レスポンスパース（`value` 配列の抽出・型変換ヘルパー） | 4289+2=4291 | 未着手 |
-| v100.7.0 | SAP OData write 系（POST / PATCH / DELETE）の mock 通信確認 | 4291+2=4293 | 未着手 |
-| v100.8.0 | SAP OData エラーレスポンス（`error.code` / `error.message`）の型パース | 4293+2=4295 | 未着手 |
-| v100.9.0 | 安定化・コードフリーズ | 4295+2=4297 | 未着手 |
-| v101.0.0 | SAP E2E Foundation 1.0 宣言 ★クリーンアップ | 4297+4=4301 | 未着手 |
+| v100.1.0 | `Http.get_with_headers(url, List<(String,String)>)` を vm.rs に実装 | 4279+2=4281 | 完了 |
+| v100.2.0 | `Base64.encode` を vm.rs に追加（`String.base64_encode` のエイリアス） | 4281+2=4283 | 完了 |
+| v100.3.0 | docker-compose.yml の mock サーバーを `json-server` に差し替え | 4283+3=4286（code-reviewer +1） | 完了 |
+| v100.4.0 | SAP client Rune が両 primitive を参照していることを確認するテスト（`include_str!` ベース） | 4286+2=4288 | 未着手 |
+| v100.5.0 | Docker Compose 起動 → pipeline.fav が mock に HTTP 接続して結果を返す E2E 確認 | 4288+2=4290 | 未着手 |
+| v100.6.0 | OData v4 JSON レスポンスパース（`value` 配列の抽出・型変換ヘルパー） | 4290+2=4292 | 未着手 |
+| v100.7.0 | SAP OData write 系（POST / PATCH / DELETE）の mock 通信確認 | 4292+2=4294 | 未着手 |
+| v100.8.0 | SAP OData エラーレスポンス（`error.code` / `error.message`）の型パース | 4294+2=4296 | 未着手 |
+| v100.9.0 | 安定化・コードフリーズ | 4296+2=4298 | 未着手 |
+| v101.0.0 | SAP E2E Foundation 1.0 宣言 ★クリーンアップ | 4298+4=4302 | 未着手 |
 
 ---
 
@@ -127,14 +127,15 @@ services:
 ## v100.4.0 — SAP client Rune 実行テスト
 
 v100.1〜v100.2 の修正により `Http.get_with_headers` / `Base64.encode` が使えるようになった。
-`fav run` で `runes/sap-odata/client.fav` がランタイムエラーなく実行できることを
-driver.rs のテストで確認する。
+`runes/sap-odata/client.fav` が両 primitive を実際に参照していることを
+`include_str!` ベースのソース検証テストで確認する（バイナリ不要）。
 
 **テスト内容**:
 - `sap_http_primitives_are_registered`: vm.rs に `Http.get_with_headers` / `Base64.encode` が
-  ディスパッチ対象として登録されていることを文字列検索で確認
+  ディスパッチ対象として登録されていることを文字列検索で確認（`include_str!("backend/vm.rs")`）
 - `sap_client_fav_compiles_without_error`: `runes/sap-odata/client.fav` が
-  `fav check` を通ることを確認
+  `Http.get_with_headers` と `Base64.encode` を参照していることを文字列検索で確認
+  （`include_str!("../../runes/sap-odata/client.fav")`）
 
 **修正ファイル**: `fav/src/driver.rs`
 

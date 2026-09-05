@@ -39,13 +39,13 @@ E2E テストを通すことをゴールとする。
 | v100.1.0 | `Http.get_with_headers(url, List<(String,String)>)` を vm.rs に実装 | 4279+2=4281 | 完了 |
 | v100.2.0 | `Base64.encode` を vm.rs に追加（`String.base64_encode` のエイリアス） | 4281+2=4283 | 完了 |
 | v100.3.0 | docker-compose.yml の mock サーバーを `json-server` に差し替え | 4283+3=4286（code-reviewer +1） | 完了 |
-| v100.4.0 | SAP client Rune が両 primitive を参照していることを確認するテスト（`include_str!` ベース） | 4286+2=4288 | 未着手 |
-| v100.5.0 | Docker Compose 起動 → pipeline.fav が mock に HTTP 接続して結果を返す E2E 確認 | 4288+2=4290 | 未着手 |
-| v100.6.0 | OData v4 JSON レスポンスパース（`value` 配列の抽出・型変換ヘルパー） | 4290+2=4292 | 未着手 |
-| v100.7.0 | SAP OData write 系（POST / PATCH / DELETE）の mock 通信確認 | 4292+2=4294 | 未着手 |
-| v100.8.0 | SAP OData エラーレスポンス（`error.code` / `error.message`）の型パース | 4294+2=4296 | 未着手 |
-| v100.9.0 | 安定化・コードフリーズ | 4296+2=4298 | 未着手 |
-| v101.0.0 | SAP E2E Foundation 1.0 宣言 ★クリーンアップ | 4298+4=4302 | 未着手 |
+| v100.4.0 | SAP client Rune が両 primitive を参照していることを確認するテスト（`include_str!` ベース） | 4286+3=4289（code-reviewer +1） | 完了 |
+| v100.5.0 | E2E インフラ静的確認（mock ファイル存在 / `json-server@0.17` 固定確認）+ `scripts/run-e2e.sh` 追加 | 4289+2=4291 | 未着手 |
+| v100.6.0 | OData v4 JSON レスポンスパース（`value` 配列の抽出・型変換ヘルパー） | 4291+2=4293 | 未着手 |
+| v100.7.0 | SAP OData write 系（POST / PATCH / DELETE）の mock 通信確認 | 4293+2=4295 | 未着手 |
+| v100.8.0 | SAP OData エラーレスポンス（`error.code` / `error.message`）の型パース | 4295+2=4297 | 未着手 |
+| v100.9.0 | 安定化・コードフリーズ | 4297+2=4299 | 未着手 |
+| v101.0.0 | SAP E2E Foundation 1.0 宣言 ★クリーンアップ | 4299+4=4303 | 未着手 |
 
 ---
 
@@ -141,20 +141,18 @@ v100.1〜v100.2 の修正により `Http.get_with_headers` / `Base64.encode` が
 
 ---
 
-## v100.5.0 — Docker E2E 実証
+## v100.5.0 — E2E インフラ静的確認 + run-e2e.sh
 
-Docker Compose を起動し、`pipeline.fav` が mock SAP サーバーに実際に HTTP 接続して
-JSON レスポンスを受け取ることを確認する。
-
-**手順**:
-1. `docker compose -f infra/e2e-demo/sap-odata/docker-compose.yml up -d`
-2. mock が起動するまで待機（`http://localhost:4004/BusinessPartnerCollection` が返ること）
-3. `fav run infra/e2e-demo/sap-odata/pipeline.fav` を実行
-4. エラーなく終了することを確認
+`pipeline.fav` が `import rune "sap-odata"` / `import rune "s3"` を使用する高レベル抽象を
+持つため、実際の Docker E2E 実行（`fav run pipeline.fav`）は将来スコープとする。
+本バージョンは「E2E 実証インフラが揃っていること」の静的確認と、
+ローカル実行手順スクリプト `scripts/run-e2e.sh` の追加に留める。
 
 **テスト内容** (driver.rs):
-- `sap_e2e_mock_data_files_exist`: mock JSON ファイルが存在することを確認
-- `sap_e2e_docker_compose_has_json_server`: docker-compose.yml に `json-server` が含まれることを確認
+- `sap_e2e_mock_data_files_exist`: mock データファイル 3 件（BusinessPartnerCollection.json /
+  SalesOrderCollection.json / db.json）がすべて存在することを確認
+- `sap_e2e_docker_compose_has_json_server`: docker-compose.yml に `json-server@0.17`
+  （バージョン固定文字列）が含まれることを確認（バージョン浮動防止の回帰テスト）
 
 **修正ファイル**: `fav/src/driver.rs`、`infra/e2e-demo/sap-odata/scripts/run-e2e.sh`（新規）
 

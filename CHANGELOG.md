@@ -4,6 +4,19 @@ Favnir のバージョン履歴。形式は [Keep a Changelog](https://keepachan
 
 ---
 
+## [v100.5.0] — 2026-09-06 — Docker E2E インフラ静的確認
+
+### Added
+- `infra/e2e-demo/sap-odata/scripts/run-e2e.sh` — E2E ローカル実行スクリプト（Docker Compose 起動 → health check ループ → pipeline 実行案内）
+- `fav/src/driver.rs` — `mod v100500_tests`（2 テスト）追加（合計 4,291）
+  - `sap_e2e_mock_data_files_exist`: mock データ 3 ファイルの存在確認
+  - `sap_e2e_docker_compose_has_json_server`: `json-server@0.17` バージョン固定の回帰確認
+
+### Changed
+- `fav/Cargo.toml` — version を `100.4.0` → `100.5.0` に更新
+
+---
+
 ## [v100.4.0] — 2026-09-05 — SAP client Rune 実行テスト
 
 ### Added

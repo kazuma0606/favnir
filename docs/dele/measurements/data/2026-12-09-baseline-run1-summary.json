@@ -1,0 +1,267 @@
+{
+  "env": {
+    "commit": "599f477d110bb49c3f870d75b3451dd5a3703250",
+    "pre_existing_changes": [
+      "M .claude/settings.local.json",
+      "?? docs/dele/measurements/scripts/__pycache__/",
+      "?? docs/dele/measurements/scripts/baseline_build.py"
+    ],
+    "rustc": "rustc 1.93.1 (01f6ddf75 2026-02-11)",
+    "cargo": "cargo 1.93.1 (083ac5135 2025-12-15)",
+    "os": "Windows-11-10.0.26300-SP0",
+    "cpu_count": 20,
+    "cargo_lock_packages": 645,
+    "ollama_loaded": {
+      "experiment_11435": [],
+      "wsl_11434": []
+    },
+    "free_gb_start": 58.89,
+    "target_gb_start": 7.16,
+    "started": "2026-12-09 21:05:54"
+  },
+  "tests": {
+    "passed": 5242,
+    "failed": 0,
+    "ignored": 95,
+    "listed": 4643
+  },
+  "known_failure_e0024_count": 13,
+  "g8": {
+    "known_generated": [
+      " M fav/tmp/gen_order_test.csv",
+      " M fav/tmp/gen_order_test.parquet"
+    ],
+    "unexpected": [
+      " M crates/favnir-wasm/Cargo.lock"
+    ]
+  },
+  "sizes_gb": {
+    "target_total": 7.98,
+    "debug_deps": 4.12,
+    "debug_build": 1.72,
+    "debug_incremental": 1.63,
+    "fav_exe": 0.136,
+    "wasm_target": 0.22
+  },
+  "free_gb_end": 57.55,
+  "finished": "2026-12-09 21:15:52",
+  "steps": [
+    {
+      "step": "cargo-clean-1",
+      "cmd": "cargo clean",
+      "exit": 0,
+      "seconds": 5.0,
+      "target_gb": 0.0,
+      "free_gb": 64.93,
+      "log": "00-cargo-clean-1.log"
+    },
+    {
+      "step": "G1-clean-build-1",
+      "cmd": "cargo build --locked",
+      "exit": 0,
+      "seconds": 296.7,
+      "target_gb": 5.62,
+      "free_gb": 59.73,
+      "log": "01-G1-clean-build-1.log"
+    },
+    {
+      "step": "G2-clippy",
+      "cmd": "cargo clippy --locked -- -D warnings",
+      "exit": 0,
+      "seconds": 49.7,
+      "target_gb": 6.15,
+      "free_gb": 59.19,
+      "log": "02-G2-clippy.log"
+    },
+    {
+      "step": "test-build",
+      "cmd": "cargo test --locked --no-run",
+      "exit": 0,
+      "seconds": 47.8,
+      "target_gb": 7.73,
+      "free_gb": 58.87,
+      "log": "03-test-build.log"
+    },
+    {
+      "step": "G3-test",
+      "cmd": "cargo test --locked",
+      "exit": 0,
+      "seconds": 23.6,
+      "target_gb": 7.73,
+      "free_gb": 58.86,
+      "log": "04-G3-test.log"
+    },
+    {
+      "step": "test-list",
+      "cmd": "cargo test --locked -- --list",
+      "exit": 0,
+      "seconds": 1.6,
+      "target_gb": 7.73,
+      "free_gb": 58.86,
+      "log": "05-test-list.log"
+    },
+    {
+      "step": "G4-bootstrap",
+      "cmd": "cargo test --locked bootstrap_full_self_hosting",
+      "exit": 0,
+      "seconds": 0.8,
+      "target_gb": 7.73,
+      "free_gb": 58.86,
+      "log": "06-G4-bootstrap.log"
+    },
+    {
+      "step": "G5-check-compiler-legacy",
+      "cmd": "<repo>\\fav\\target\\debug\\fav.exe check --legacy-check self/compiler.fav",
+      "exit": 0,
+      "seconds": 0.1,
+      "target_gb": 7.73,
+      "free_gb": 58.86,
+      "log": "07-G5-check-compiler-legacy.log"
+    },
+    {
+      "step": "G5-check-checker",
+      "cmd": "<repo>\\fav\\target\\debug\\fav.exe check self/checker.fav",
+      "exit": 0,
+      "seconds": 3.8,
+      "target_gb": 7.73,
+      "free_gb": 58.86,
+      "log": "08-G5-check-checker.log"
+    },
+    {
+      "step": "G5-check-cli",
+      "cmd": "<repo>\\fav\\target\\debug\\fav.exe check self/cli.fav",
+      "exit": 0,
+      "seconds": 0.4,
+      "target_gb": 7.73,
+      "free_gb": 58.86,
+      "log": "09-G5-check-cli.log"
+    },
+    {
+      "step": "known-check-compiler-default",
+      "cmd": "<repo>\\fav\\target\\debug\\fav.exe check self/compiler.fav",
+      "exit": 1,
+      "seconds": 19.3,
+      "target_gb": 7.73,
+      "free_gb": 58.86,
+      "log": "10-known-check-compiler-default.log"
+    },
+    {
+      "step": "G6-lint-compiler",
+      "cmd": "<repo>\\fav\\target\\debug\\fav.exe lint --deny-warnings --allow W017 --allow W018 --allow W019 self/compiler.fav",
+      "exit": 0,
+      "seconds": 0.0,
+      "target_gb": 7.73,
+      "free_gb": 58.86,
+      "log": "11-G6-lint-compiler.log"
+    },
+    {
+      "step": "G6-lint-checker",
+      "cmd": "<repo>\\fav\\target\\debug\\fav.exe lint --deny-warnings --allow W012 --allow W017 --allow W018 --allow W019 self/checker.fav",
+      "exit": 0,
+      "seconds": 0.0,
+      "target_gb": 7.73,
+      "free_gb": 58.86,
+      "log": "12-G6-lint-checker.log"
+    },
+    {
+      "step": "G6-fmt-compiler",
+      "cmd": "<repo>\\fav\\target\\debug\\fav.exe fmt --check self/compiler.fav",
+      "exit": 0,
+      "seconds": 0.1,
+      "target_gb": 7.73,
+      "free_gb": 58.86,
+      "log": "13-G6-fmt-compiler.log"
+    },
+    {
+      "step": "G6-fmt-checker",
+      "cmd": "<repo>\\fav\\target\\debug\\fav.exe fmt --check self/checker.fav",
+      "exit": 0,
+      "seconds": 0.0,
+      "target_gb": 7.73,
+      "free_gb": 58.86,
+      "log": "14-G6-fmt-checker.log"
+    },
+    {
+      "step": "G6-test-checker",
+      "cmd": "<repo>\\fav\\target\\debug\\fav.exe test self/checker.fav",
+      "exit": 0,
+      "seconds": 0.6,
+      "target_gb": 7.73,
+      "free_gb": 58.86,
+      "log": "15-G6-test-checker.log"
+    },
+    {
+      "step": "G6-test-compiler",
+      "cmd": "<repo>\\fav\\target\\debug\\fav.exe test self/compiler.fav",
+      "exit": 0,
+      "seconds": 0.5,
+      "target_gb": 7.73,
+      "free_gb": 58.86,
+      "log": "16-G6-test-compiler.log"
+    },
+    {
+      "step": "G6-test-codegen",
+      "cmd": "<repo>\\fav\\target\\debug\\fav.exe test self/codegen.fav",
+      "exit": 0,
+      "seconds": 0.0,
+      "target_gb": 7.73,
+      "free_gb": 58.86,
+      "log": "17-G6-test-codegen.log"
+    },
+    {
+      "step": "G6-test-lexer",
+      "cmd": "<repo>\\fav\\target\\debug\\fav.exe test self/lexer.fav",
+      "exit": 0,
+      "seconds": 0.0,
+      "target_gb": 7.73,
+      "free_gb": 58.86,
+      "log": "18-G6-test-lexer.log"
+    },
+    {
+      "step": "G6-test-parser",
+      "cmd": "<repo>\\fav\\target\\debug\\fav.exe test self/parser.fav",
+      "exit": 0,
+      "seconds": 0.1,
+      "target_gb": 7.73,
+      "free_gb": 58.86,
+      "log": "19-G6-test-parser.log"
+    },
+    {
+      "step": "incremental-1",
+      "cmd": "cargo build --locked",
+      "exit": 0,
+      "seconds": 12.7,
+      "target_gb": 7.98,
+      "free_gb": 58.67,
+      "log": "20-incremental-1.log"
+    },
+    {
+      "step": "incremental-2",
+      "cmd": "cargo build --locked",
+      "exit": 0,
+      "seconds": 12.7,
+      "target_gb": 7.98,
+      "free_gb": 58.67,
+      "log": "21-incremental-2.log"
+    },
+    {
+      "step": "incremental-3",
+      "cmd": "cargo build --locked",
+      "exit": 0,
+      "seconds": 10.9,
+      "target_gb": 7.98,
+      "free_gb": 58.67,
+      "log": "22-incremental-3.log"
+    },
+    {
+      "step": "G7-wasm",
+      "cmd": "wasm-pack build crates/favnir-wasm --target web --out-dir <run_dir>\\wasm_out --out-name favnir --release",
+      "exit": 0,
+      "seconds": 99.7,
+      "target_gb": 7.98,
+      "free_gb": 57.55,
+      "log": "23-G7-wasm.log",
+      "wasm_target_gb": 0.22
+    }
+  ]
+}

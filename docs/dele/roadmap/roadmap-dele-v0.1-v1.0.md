@@ -19,8 +19,8 @@ Branch: `exp/dele`
 
 ### 着手前チェックリスト
 
-- `git status` がクリーン（`.claude/settings.local.json` を除く）
-- `uv --version` が 0.10 以上、Python 3.12 または 3.14 がある
+- `git status` がクリーン（`.claude/settings.local.json` と、着手する版の計画文書 `docs/dele/versions/vX.Y.Z/` を除く）
+- `uv --version` が 0.10.4 以上、Python 3.14 がある（v0.1.0 で決定）
 - C: の空きが 30 GB 以上（ADR-004 の `T_start`）
 - `wasm-pack` と `wasm32-unknown-unknown` が入っている（G7）
 
@@ -35,7 +35,7 @@ Branch: `exp/dele`
 
 | バージョン | 内容 | 依存 | 状態 |
 |---|---|---|---|
-| v0.1.0 | `loop/` の骨組み（uv、Python のバージョン固定、型チェック、テスト基盤） | なし | 未着手 |
+| v0.1.0 | `loop/` の骨組み（uv、Python のバージョン固定、型チェック、テスト基盤） | なし | 完了（2026-12-10） |
 | v0.2.0 | 評価器: 必須ゲート G1〜G8 と指標をコード化 | v0.1 | 未着手 |
 | v0.3.0 | 事前検査: 保護パス、テストの削除、人の判断ゲートの判定 | v0.1 | 未着手 |
 | v0.4.0 | 状態ストア: SQLite、状態の列挙型、イベントの追記、冪等キー | v0.1、ADR-005 | 未着手 |
@@ -54,16 +54,17 @@ Branch: `exp/dele`
 
 **依存関係**: なし
 
-- `loop/pyproject.toml` と `uv.lock`。Python のバージョンを固定する（3.12 か 3.14 かはここで決める）
+- `loop/pyproject.toml` と `uv.lock`。Python のバージョンを固定する（**3.14 に決定**。理由は [v0.1.0 の spec](../versions/v0.1.0/spec.md)）
 - パッケージ構成: `loop/src/dele/`（本体）、`loop/tests/`
-- 型チェック（pyright）とテスト（pytest）。どちらも開発用の依存に限り、本体は標準ライブラリ中心
+- 型チェックとテスト（pytest）。どちらも開発用の依存に限り、本体は標準ライブラリ中心。
+  型チェッカーは計画時の pyright から **basedpyright** に変更した（pyright の PyPI パッケージは初回の実行時に npm から本体を取得し、uv.lock で固定できないため）
 - 文字コード: 起動時に UTF-8 を強制する（ADR-001 の前提）
 - コマンドの入口: `uv run dele --help`
 
 ### 完了条件
 
 - `uv run dele --help` が動く
-- `uv run pyright` と `uv run pytest` が通る
+- `uv run basedpyright` と `uv run pytest` が通る
 - ループの実行時の状態の置き場（`%LOCALAPPDATA%\dele\`）を設定で変えられる
 
 ---
@@ -79,6 +80,7 @@ Branch: `exp/dele`
 - G3 は重複を除いたテスト名の集合で比べる（ADR-003）
 - 既知の失敗（E0024 の 13 件）と G8 の既知の問題（WASM の `Cargo.lock`）を設定ファイルで扱う
 - **評価器は、基準コミットに固定した別のチェックアウトから実行する**（ADR-003 §2）
+- 子プロセス（git、cargo）の出力は `encoding="utf-8"` を明示して読む。`.git` がファイルになる worktree の構成で、守る対象（リポジトリの外にある git ディレクトリ）を決める
 
 ### 完了条件
 
@@ -104,6 +106,7 @@ Branch: `exp/dele`
 
 **依存関係**: v0.1.0、**ADR-005（状態機械・イベントのスキーマ・永続化の順序・冪等性）を先に書く**
 
+- 状態の置き場を dele 自身が作り、新規・空・目印のファイルがあるときだけ使う。ジャンクションとシンボリックリンク、ドライブのルート、ホーム、`LOCALAPPDATA` そのものは拒否し、作った後で重なりを確かめ直す（[v0.1.0 の spec](../versions/v0.1.0/spec.md)「後のバージョンで扱う境界」）
 - SQLite（WAL）に、run / task / attempt / event を記録する
 - 状態は列挙型。状態の遷移はイベントの追記で表す
 - run / task / attempt / event の ID で冪等にする（構想書 §5.1）
@@ -221,4 +224,3 @@ Branch: `exp/dele`
 ## 未決定事項
 
 - 監査役（AI）を Walking Skeleton に含めるか。含めない場合、v1.0 の時点では評価器と人のゲートだけで判断する
-- Python のバージョン（v0.1.0 で決める）

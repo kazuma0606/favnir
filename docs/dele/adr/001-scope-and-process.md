@@ -35,6 +35,21 @@
    2026-12-09 に master に積んだ DELE の文書のコミット 3 件（`55f2ede`、`599f477`、`af25d18`）は、
    履歴の書き換えを避けるため master に残す。
 
+### 決定（DELE v0.1.0 の spec で決定 2026-12-10。ユーザー決定ではない）
+
+DELE v0.1.0 の spec（[docs/dele/versions/v0.1.0/spec.md](../versions/v0.1.0/spec.md)）で決め、2 回の spec-reviewer を経て実装した。
+ユーザーが覆せば変える。
+
+7. **Python は 3.14。** 後で比較する Durable Execution の SDK（temporalio 1.38.0、dbos 3.7.0）はどちらも 3.14 に対応し、
+   Windows 用の wheel だけで依存の先まで解決できる。保守の終了は 3.12 より 2 年遅い（2030-10）。
+8. **型チェッカーは basedpyright（strict、警告も失敗）。** pyright の PyPI パッケージは初回の実行時に npm から本体を取得し、
+   uv.lock の外で取得が起きる。basedpyright は wheel で完結し、Node も含めて uv.lock で固定できる。
+9. **実行時の状態の置き場**: 既定は Windows で `%LOCALAPPDATA%\dele`、その他で `$XDG_STATE_HOME/dele`（無ければ `~/.local/state/dele`）。
+   `--state-dir` > `DELE_STATE_DIR` > 設定ファイル > 既定値の順に強い。**状態の置き場とリポジトリはどちらの向きにも重ねない**
+   （リポジトリの中だと Worker が状態を壊せる。リポジトリを含む場所だと、状態の置き場の掃除にリポジトリが巻き込まれる）。
+   重なりは正規化したパスと、実在する部分の同じ実体かどうかの両方で調べる。Windows では UNC とデバイスの形のパスを使わない。
+   重なりの確認だけでは掃除の安全は保てないので、状態の置き場を作る・掃除する前の対策を v0.4.0 で入れる。
+
 ### 提案
 
 #### 役割と既存資産の対応
@@ -72,23 +87,24 @@ docs/dele/                        DELE の文書
   measurements/                   計測記録・生データ・計測スクリプト
   roadmap/                        ループ基盤のロードマップ（DELE v0.x の番号）
   versions/                       ループ基盤の各バージョンの spec / plan / tasks
-loop/                             ループ基盤のコード（Python。未作成）
+loop/                             ループ基盤のコード（Python。DELE v0.1.0 で作成）
   pyproject.toml, uv.lock         依存と Python のバージョンを固定する
+  src/dele/、tests/               本体とテスト
 versions/roadmap/                 ループが実行する favnir 側のロードマップ（従来どおり）
 versions/vXX/                     spec / plan / tasks（従来どおり）
 ```
 
 ループの**実行時の状態**（SQLite、作業ツリー、成果物の一時置き場）はリポジトリの外に置く
-（案: `%LOCALAPPDATA%\dele\`）。Worker がリポジトリを書き換えるので、状態を同じ場所に置くと
+（既定は `%LOCALAPPDATA%\dele\`。上の決定 9）。Worker がリポジトリを書き換えるので、状態を同じ場所に置くと
 Worker が状態を壊せてしまうため。
 
 #### Python で実装するときの前提
 
 | 項目 | 対応 |
 |---|---|
-| 文字コード | 日本語版 Windows の既定は cp932。`PYTHONUTF8=1` を有効にし、ファイルとプロセスの入出力でも UTF-8 を明示する（2026-12-09 の計測で `UnicodeEncodeError` を実際に踏んだ） |
+| 文字コード | 日本語版 Windows の既定は cp932（2026-12-09 の計測で `UnicodeEncodeError` を実際に踏んだ）。コンソールスクリプトには `-X utf8` を渡せず、起動後に UTF-8 モードにもできないので、(1) 標準出力・標準エラーを起動時に UTF-8 に切り替え、(2) ファイルの読み書きで `encoding="utf-8"` を必ず指定し、(3) 子プロセスには `PYTHONUTF8=1` と `PYTHONIOENCODING=utf-8` を渡す（`dele.textio`）。自分のプロセスの `open()` の既定は cp932 のまま残る |
 | プロセスの強制終了 | Windows は Linux とシグナルの扱いが違う。障害注入で Worker を落とすときは、子プロセスまで含めて確実に止める（プロセスツリーの終了） |
-| 型 | 状態は列挙型にし、型ヒントと型チェッカー（pyright など）で状態の取り違えを防ぐ |
+| 型 | 状態は列挙型にし、型ヒントと型チェッカー（basedpyright strict）で状態の取り違えを防ぐ |
 | 依存 | できるだけ標準ライブラリ（`sqlite3`、`subprocess`、`json`、`urllib`）で書く。git と cargo はコマンドとして呼ぶ |
 | バージョンの固定 | Python のバージョンと依存を `pyproject.toml` と `uv.lock` で固定する。ADR-002 の「評価条件として記録するもの」と同じ考え方 |
 | 実行 | `uv run` で実行する（このリポジトリの既存ルール） |
@@ -132,7 +148,6 @@ Worker が状態を壊せてしまうため。
 
 ## 未決定事項
 
-- Python のバージョン（3.12 か 3.14 か）。後で比較する Durable Execution の SDK の対応状況を見て決める。
 - 既存の Durable Execution 製品（Temporal、DBOS など）を使うか。PoC の自作版と比較してから決める。構想書 §14.3。
 - 状態機械、Checkpoint のスキーマ、イベントのスキーマ、永続化の順序、冪等性、lease / fencing。
   構想書 §14.4。別の ADR で扱う。

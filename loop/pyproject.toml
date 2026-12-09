@@ -1,0 +1,42 @@
+[project]
+name = "dele"
+version = "0.1.0"
+description = "DELE (Durable Evolutionary Loop Engineering) — FAVNIR を改善対象にした自律ループ基盤"
+readme = "README.md"
+requires-python = ">=3.14,<3.15"
+license = "MIT"
+# 本体は標準ライブラリだけで書く（ADR-001）。実行時の依存を足すときは spec で理由を書く
+dependencies = []
+
+[project.scripts]
+dele = "dele.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2,<10",
+    "basedpyright==1.40.2",
+]
+
+[build-system]
+requires = ["uv_build>=0.10.4,<0.11"]
+build-backend = "uv_build"
+
+[tool.uv]
+# 3.14 が見つからないときに、uv が Python 本体を勝手に取得しない
+python-downloads = "never"
+
+[tool.basedpyright]
+include = ["src", "tests"]
+pythonVersion = "3.14"
+typeCheckingMode = "strict"
+# strict では既定が false。警告も終了コードで失敗にする
+failOnWarnings = true
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# strict は --strict-markers、--strict-config、strict_xfail、strict_parametrization_ids をまとめて有効にする（pytest 9）
+strict = true
+addopts = ["--import-mode=importlib", "-p", "no:cacheprovider"]
+filterwarnings = ["error"]

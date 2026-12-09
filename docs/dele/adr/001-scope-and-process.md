@@ -1,6 +1,6 @@
 # DELE ADR-001: ループ基盤をこのリポジトリに同居させ、従来の進め方を踏襲する
 
-- **状態**: 提案（草案）。ただし「確定」と書いた項目はユーザー決定済み
+- **状態**: 提案（草案）。ただし「確定」と書いた項目はユーザー決定済み（2026-12-09、2026-12-10）
 - **起票日**: 2026-12-09
 - **関連**: [構想書](../../loop_engineering_design.md) §12・§14、[ADR-002](002-model-gateway-local-first.md)、[ADR-003](003-evaluator-trust-boundary.md)、[ADR-004](004-disk-and-resource-budget.md)
 
@@ -26,6 +26,14 @@
 2. **ループは従来の進め方を踏襲する。** ロードマップ → 版ごとの spec/plan/tasks → タスク単位の実装、という単位で回す。
 3. **役割を分ける。** タスクを書く AI、それを監査する AI、ロードマップ全体の完了を監視する AI を置く。
 4. **ループ基盤の実装言語は Python とし、uv で管理する。** 理由と却下した選択肢は下記。
+
+### 確定（ユーザー決定 2026-12-10）
+
+5. **版番号は従来の連番（v110.x）に続ける。** ループが作る favnir の版も別系統にしない。
+   ループ基盤自体の版は DELE v0.x の別番号（`docs/dele/roadmap/`）。
+6. **実験は `exp/dele` ブランチで進める。** master には push しない（push は人の承認後）。
+   2026-12-09 に master に積んだ DELE の文書のコミット 3 件（`55f2ede`、`599f477`、`af25d18`）は、
+   履歴の書き換えを避けるため master に残す。
 
 ### 提案
 
@@ -62,6 +70,8 @@ docs/dele/                        DELE の文書
   README.md                       目次
   adr/                            この ADR 群（Favnir 言語の docs/adr/ とは別番号）
   measurements/                   計測記録・生データ・計測スクリプト
+  roadmap/                        ループ基盤のロードマップ（DELE v0.x の番号）
+  versions/                       ループ基盤の各バージョンの spec / plan / tasks
 loop/                             ループ基盤のコード（Python。未作成）
   pyproject.toml, uv.lock         依存と Python のバージョンを固定する
 versions/roadmap/                 ループが実行する favnir 側のロードマップ（従来どおり）
@@ -126,7 +136,7 @@ Worker が状態を壊せてしまうため。
 - 既存の Durable Execution 製品（Temporal、DBOS など）を使うか。PoC の自作版と比較してから決める。構想書 §14.3。
 - 状態機械、Checkpoint のスキーマ、イベントのスキーマ、永続化の順序、冪等性、lease / fencing。
   構想書 §14.4。別の ADR で扱う。
-- 版番号の付け方。ループが作る版を従来の連番（v110.x）に続けるか、別系統にするか。
+- `exp/dele` を master にいつ、どう戻すか（マージかリベースか）。
 
 ## 影響
 

@@ -1,12 +1,14 @@
 # Current — Favnir 進行状況
 
-最終更新: 2026-09-16 (v110.0.0)
+最終更新: 2026-12-10（v110.0.0。次スプリントのロードマップを承認）
 
 ---
 
 ## 現行マスターロードマップ
 
-**進行中**: [roadmap/roadmap-v105.1-v110.0.md](roadmap/roadmap-v105.1-v110.0.md)（SAP Platform Expansion Era）
+**進行中**: [roadmap/roadmap-v110.1-v111.0.md](roadmap/roadmap-v110.1-v111.0.md)（Build Weight 1.0。DELE ループ実験の第 1 テーマ。ブランチ `exp/dele`）
+
+前フェーズ（完了）: [roadmap/roadmap-v105.1-v110.0.md](roadmap/roadmap-v105.1-v110.0.md)（SAP Platform Expansion Era 完了）
 
 前フェーズ（完了）: [roadmap/roadmap-v100.1-v105.0.md](roadmap/roadmap-v100.1-v105.0.md)（SAP Real-World Platform Era 完了）
 
@@ -48,13 +50,14 @@
 
 ## 進行中バージョン
 
-**v111.0.0** — 次スプリント開始
+なし（Build Weight 1.0 は未着手）
 
 ---
 
 ## 次に切る版
 
-**v111.0.0** — （v110.0.0 完了後に実施）
+**v110.1.0** — 使っていない依存（`tonic`、`prost`、`petgraph`）の削除。DELE ループの最小の一周の題材
+（[roadmap-v110.1-v111.0.md](roadmap/roadmap-v110.1-v111.0.md)）
 
 ---
 

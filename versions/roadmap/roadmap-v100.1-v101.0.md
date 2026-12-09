@@ -40,9 +40,9 @@ E2E テストを通すことをゴールとする。
 | v100.2.0 | `Base64.encode` を vm.rs に追加（`String.base64_encode` のエイリアス） | 4281+2=4283 | 完了 |
 | v100.3.0 | docker-compose.yml の mock サーバーを `json-server` に差し替え | 4283+3=4286（code-reviewer +1） | 完了 |
 | v100.4.0 | SAP client Rune が両 primitive を参照していることを確認するテスト（`include_str!` ベース） | 4286+3=4289（code-reviewer +1） | 完了 |
-| v100.5.0 | E2E インフラ静的確認（mock ファイル存在 / `json-server@0.17` 固定確認）+ `scripts/run-e2e.sh` 追加 | 4289+2=4291 | 未着手 |
-| v100.6.0 | OData v4 JSON レスポンスパース（`value` 配列の抽出・型変換ヘルパー） | 4291+2=4293 | 未着手 |
-| v100.7.0 | SAP OData write 系（POST / PATCH / DELETE）の mock 通信確認 | 4293+2=4295 | 未着手 |
+| v100.5.0 | E2E インフラ静的確認（mock ファイル存在 / `json-server@0.17` 固定確認）+ `scripts/run-e2e.sh` 追加 | 4289+2=4291 | 完了 |
+| v100.6.0 | OData v4 JSON レスポンスパース（`value` 配列の抽出・型変換ヘルパー） | 4291+2=4293 | 完了 |
+| v100.7.0 | SAP OData write 系（POST / PATCH / DELETE）VM プリミティブ追加 + checker.rs 補完 + `odata_create/update/delete` Rune 追加（静的確認） | 4293+2=4295 | 完了 |
 | v100.8.0 | SAP OData エラーレスポンス（`error.code` / `error.message`）の型パース | 4295+2=4297 | 未着手 |
 | v100.9.0 | 安定化・コードフリーズ | 4297+2=4299 | 未着手 |
 | v101.0.0 | SAP E2E Foundation 1.0 宣言 ★クリーンアップ | 4299+4=4303 | 未着手 |
@@ -179,7 +179,7 @@ fn odata_parse_count(json: String) -> Result<Int, String> {
 }
 ```
 
-**修正ファイル**: `runes/sap-odata/parser.fav`（新規）、`fav/src/driver.rs`
+**修正ファイル**: `fav/src/backend/vm.rs`（`Json.get_array` / `Json.get_int` 追加）、`fav/src/middle/checker.rs`（型エントリ追加）、`runes/sap-odata/parser.fav`（新規）、`fav/src/driver.rs`
 
 ---
 
@@ -202,7 +202,7 @@ fn create_business_partner(cfg: SapConfig, bp: NewBusinessPartner) -> Result<Str
 }
 ```
 
-**修正ファイル**: `fav/src/backend/vm.rs`（`Http.post_with_headers` 等の追加）、`runes/sap-odata/client.fav`、`fav/src/driver.rs`
+**修正ファイル**: `fav/src/backend/vm.rs`（`Http.post_with_headers` 等の追加）、`fav/src/middle/checker.rs`（`Http.get_with_headers` 補完 + 3 新規型エントリ）、`runes/sap-odata/client.fav`、`fav/src/driver.rs`
 
 ---
 
@@ -215,28 +215,30 @@ SAP OData がエラーを返す場合、以下の形式でレスポンスが返�
 -- SAP OData エラーレスポンス形式
 -- { "error": { "code": "...","message": { "lang": "en", "value": "..." } } }
 
-type SapApiError = {
+-- types.fav に追加
+public type SapApiError = {
     code:    String,
     message: String
 }
 
-fn parse_sap_error(json: String) -> Result<SapApiError, String> {
-    bind parsed  <- Json.parse(json)
-    bind error   <- Json.get_object(parsed, "error")
-    bind code    <- Json.get_string(error, "code")
-    bind msg_obj <- Json.get_object(error, "message")
-    bind message <- Json.get_string(msg_obj, "value")
+-- parser.fav に追記
+-- Json.get_string_req は Result<String, String> を返す新 API（既存の Json.get_string は Option を返すため bind チェーン不可）
+public fn parse_sap_error(json: String) -> Result<SapApiError, String> {
+    bind error_json <- Json.get_object(Json.parse(json), "error")
+    bind code       <- Json.get_string_req(Json.parse(error_json), "code")
+    bind msg_json   <- Json.get_object(Json.parse(error_json), "message")
+    bind message    <- Json.get_string_req(Json.parse(msg_json), "value")
     Result.ok(SapApiError { code: code, message: message })
 }
 ```
 
-**修正ファイル**: `runes/sap-odata/parser.fav`（追記）、`runes/sap-odata/types.fav`（`SapApiError` 追加）、`fav/src/driver.rs`
+**修正ファイル**: `fav/src/backend/vm.rs`（`Json.get_object` / `Json.get_string_req` 追加）、`fav/src/middle/checker.rs`（型エントリ追加）、`runes/sap-odata/types.fav`（`SapApiError` 追加）、`runes/sap-odata/parser.fav`（`parse_sap_error` 追記）、`fav/src/driver.rs`
 
 ---
 
 ## v100.9.0 — 安定化・コードフリーズ
 
-- 全テスト通過確認（4,297 tests, 0 failures）
+- 全テスト通過確認（4,299 tests, 0 failures）
 - `cargo clippy --locked -- -D warnings` 通過
 - `./target/debug/fav fmt --check self/compiler.fav` 通過
 - `./target/debug/fav fmt --check self/checker.fav` 通過

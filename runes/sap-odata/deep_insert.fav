@@ -1,0 +1,10 @@
+-- SAP OData Deep Insert Rune（v105.2.0）
+-- ヘッダーと明細エンティティを 1 回の POST で同時作成する
+
+-- sap_client: SAP 接続ベース URL
+-- entity_set: OData エンティティセットパス（例: "/A_SalesOrder"）
+-- payload: ネストした JSON ボディ（JSON 文字列）
+-- NOTE: v105.2.0 はスタブ実装。v105.3.0 で CSRF トークン取得込みの実 HTTP POST に昇格予定。
+public fn post(sap_client: String, entity_set: String, payload: String) -> Result<String, String> {
+    Result.ok("deep_insert: " ++ entity_set)
+}

@@ -79,6 +79,8 @@ pub enum TokenKind {
     Alias,
     As,
     Pipeline, // v22.5.0: `pipeline` block keyword
+    Api,         // v102.1.0: `api` block keyword
+    DataProduct, // v103.1.0: `data_product` block keyword
 
     // Effect keywords
     Pure,
@@ -576,6 +578,8 @@ impl Lexer {
             "alias" => TokenKind::Alias,
             "as" => TokenKind::As,
             "pipeline" => TokenKind::Pipeline,
+            "api" => TokenKind::Api,
+            "data_product" => TokenKind::DataProduct,
             "Pure" => TokenKind::Pure,
             "Io" => TokenKind::Io,
             "emit" => TokenKind::Emit,

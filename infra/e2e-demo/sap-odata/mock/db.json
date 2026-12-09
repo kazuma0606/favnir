@@ -79,6 +79,166 @@
       "Country": "AU",
       "Region": "NSW",
       "CityName": "Sydney"
+    },
+    {
+      "BusinessPartner": "1000011",
+      "BusinessPartnerName": "Mexican Industries SA",
+      "BusinessPartnerCategory": "2",
+      "Country": "MX",
+      "Region": "CMX",
+      "CityName": "Mexico City"
+    },
+    {
+      "BusinessPartner": "1000012",
+      "BusinessPartnerName": "Canadian Resources Inc",
+      "BusinessPartnerCategory": "2",
+      "Country": "CA",
+      "Region": "ON",
+      "CityName": "Toronto"
+    },
+    {
+      "BusinessPartner": "1000013",
+      "BusinessPartnerName": "London Capital Ltd",
+      "BusinessPartnerCategory": "2",
+      "Country": "GB",
+      "Region": "ENG",
+      "CityName": "London"
+    },
+    {
+      "BusinessPartner": "1000014",
+      "BusinessPartnerName": "Seoul Electronics Co",
+      "BusinessPartnerCategory": "2",
+      "Country": "KR",
+      "Region": "11",
+      "CityName": "Seoul"
+    },
+    {
+      "BusinessPartner": "1000015",
+      "BusinessPartnerName": "Amsterdam Logistics BV",
+      "BusinessPartnerCategory": "2",
+      "Country": "NL",
+      "Region": "NH",
+      "CityName": "Amsterdam"
+    },
+    {
+      "BusinessPartner": "1000016",
+      "BusinessPartnerName": "Zurich Financial AG",
+      "BusinessPartnerCategory": "2",
+      "Country": "CH",
+      "Region": "ZH",
+      "CityName": "Zurich"
+    },
+    {
+      "BusinessPartner": "1000017",
+      "BusinessPartnerName": "Dubai Trade LLC",
+      "BusinessPartnerCategory": "2",
+      "Country": "AE",
+      "Region": "DU",
+      "CityName": "Dubai"
+    },
+    {
+      "BusinessPartner": "1000018",
+      "BusinessPartnerName": "Mumbai Exports Pvt Ltd",
+      "BusinessPartnerCategory": "2",
+      "Country": "IN",
+      "Region": "MH",
+      "CityName": "Mumbai"
+    },
+    {
+      "BusinessPartner": "1000019",
+      "BusinessPartnerName": "Shanghai Commerce Co",
+      "BusinessPartnerCategory": "2",
+      "Country": "CN",
+      "Region": "31",
+      "CityName": "Shanghai"
+    },
+    {
+      "BusinessPartner": "1000020",
+      "BusinessPartnerName": "Milan Fashion SRL",
+      "BusinessPartnerCategory": "2",
+      "Country": "IT",
+      "Region": "MI",
+      "CityName": "Milan"
+    },
+    {
+      "BusinessPartner": "1000021",
+      "BusinessPartnerName": "Warsaw Industrial SP",
+      "BusinessPartnerCategory": "2",
+      "Country": "PL",
+      "Region": "14",
+      "CityName": "Warsaw"
+    },
+    {
+      "BusinessPartner": "1000022",
+      "BusinessPartnerName": "Johannesburg Mining Ltd",
+      "BusinessPartnerCategory": "2",
+      "Country": "ZA",
+      "Region": "GT",
+      "CityName": "Johannesburg"
+    },
+    {
+      "BusinessPartner": "1000023",
+      "BusinessPartnerName": "Buenos Aires Foods SA",
+      "BusinessPartnerCategory": "2",
+      "Country": "AR",
+      "Region": "C",
+      "CityName": "Buenos Aires"
+    },
+    {
+      "BusinessPartner": "1000024",
+      "BusinessPartnerName": "Jakarta Trading PT",
+      "BusinessPartnerCategory": "2",
+      "Country": "ID",
+      "Region": "JK",
+      "CityName": "Jakarta"
+    },
+    {
+      "BusinessPartner": "1000025",
+      "BusinessPartnerName": "Riyadh Petroleum Co",
+      "BusinessPartnerCategory": "2",
+      "Country": "SA",
+      "Region": "01",
+      "CityName": "Riyadh"
+    },
+    {
+      "BusinessPartner": "1000026",
+      "BusinessPartnerName": "Oslo Energy AS",
+      "BusinessPartnerCategory": "2",
+      "Country": "NO",
+      "Region": "03",
+      "CityName": "Oslo"
+    },
+    {
+      "BusinessPartner": "1000027",
+      "BusinessPartnerName": "Helsinki Tech OY",
+      "BusinessPartnerCategory": "2",
+      "Country": "FI",
+      "Region": "01",
+      "CityName": "Helsinki"
+    },
+    {
+      "BusinessPartner": "1000028",
+      "BusinessPartnerName": "Vienna Consulting GmbH",
+      "BusinessPartnerCategory": "2",
+      "Country": "AT",
+      "Region": "9",
+      "CityName": "Vienna"
+    },
+    {
+      "BusinessPartner": "1000029",
+      "BusinessPartnerName": "Taipei Semiconductor Corp",
+      "BusinessPartnerCategory": "2",
+      "Country": "TW",
+      "Region": "TPE",
+      "CityName": "Taipei"
+    },
+    {
+      "BusinessPartner": "1000030",
+      "BusinessPartnerName": "Istanbul Textiles AS",
+      "BusinessPartnerCategory": "2",
+      "Country": "TR",
+      "Region": "34",
+      "CityName": "Istanbul"
     }
   ],
   "SalesOrderCollection": [

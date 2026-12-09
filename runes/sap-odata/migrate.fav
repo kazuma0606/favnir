@@ -1,0 +1,12 @@
+-- SAP OData スキーマ進化 Rune（v106.2.0）
+-- SAP エンティティのスキーマ変更を宣言的に扱うマイグレーション関数を提供する
+
+-- NOTE: v106.2.0 はスタブ実装。後続バージョンで `migrate` ブロック構文（ast.rs / parser.rs 拡張）に昇格予定。
+public fn migrate_plan(entity: String, from_version: String, to_version: String) -> String {
+    "migrate " ++ entity ++ " from " ++ from_version ++ " to " ++ to_version
+}
+
+-- NOTE: v106.2.0 はスタブ実装。後続バージョンで実データの変換処理を行う実装に昇格予定。
+public fn migrate_execute(entity: String, plan: String) -> Result<String, String> {
+    Result.ok("executed: " ++ entity ++ " | " ++ plan)
+}

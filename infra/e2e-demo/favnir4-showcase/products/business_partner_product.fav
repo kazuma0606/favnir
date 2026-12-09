@@ -1,0 +1,7 @@
+-- v104.6.0: Business Partner Data Product 宣言
+
+data_product BusinessPartnerProduct {
+  owner:  "sap-team"
+  sla:    "99.95%"
+  source: "SAP S/4HANA"
+}

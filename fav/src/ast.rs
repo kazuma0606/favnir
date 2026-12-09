@@ -624,6 +624,39 @@ pub struct ApiAnnotation {
     pub span: Span,
 }
 
+// ── ApiDecl (v102.1.0) ────────────────────────────────────────────────────────
+
+/// `api Name { METHOD /path -> ResponseType }` — REST エンドポイント宣言ブロック。
+#[derive(Debug, Clone)]
+pub struct ApiRoute {
+    pub method: String,              // "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
+    pub path: String,                // "/partners/{id: String}" など
+    pub response_type: String,       // "Page<BusinessPartner>" など
+    pub request_type: Option<String>, // POST with NewBusinessPartner など
+    pub span: Span,
+}
+
+#[derive(Debug, Clone)]
+pub struct ApiDecl {
+    pub name: String,
+    pub auth: Option<String>, // v102.5.0: "Bearer" など。None = 認証なし
+    pub routes: Vec<ApiRoute>,
+    pub span: Span,
+}
+
+// ── DataProductDecl (v103.1.0) ────────────────────────────────────────────────
+
+/// `data_product Name { owner: "team" sla: "99.9%" schema: Type }` — データ製品宣言。
+#[derive(Debug, Clone)]
+pub struct DataProductDecl {
+    pub name: String,
+    pub owner: Option<String>,
+    pub version: Option<String>,  // v103.5.0: データ製品バージョン（例: "1.0.0"）
+    pub sla: Option<String>,
+    pub schema: Option<String>,
+    pub span: Span,
+}
+
 // ── PipelineDef (v22.5.0) ─────────────────────────────────────────────────────
 
 /// v22.5.0: A single step in a pipeline DAG.
@@ -675,6 +708,19 @@ pub struct TimeoutAnnotation {
 pub struct RetryAnnotation {
     pub max: u32,
     pub backoff: String,
+    pub span: Span,
+}
+
+/// v107.1.0: `RetryPolicy` — 指数バックオフ・ジッター・最大試行回数を持つリトライポリシー型。
+/// NOTE: v107.1.0 はスタブ定義。後続バージョンで parser.rs / vm.rs との本統合予定。
+#[derive(Debug, Clone)]
+pub struct RetryPolicy {
+    pub max_attempts: u32,
+    pub base_delay_ms: u64,
+    pub max_delay_ms: u64,
+    pub backoff: String,
+    pub jitter: bool,
+    pub retryable_on: Vec<u32>, // HTTP ステータスコード（例: 429, 503, 500）
     pub span: Span,
 }
 
@@ -1026,6 +1072,10 @@ pub enum Item {
     CepPatternDef(CepPatternDef),
     /// `const NAME: Type = expr` — コンパイル時定数宣言（v71.4.0）
     ConstDef(ConstDef),
+    /// `api Name { GET /path -> Type }` — REST エンドポイント宣言（v102.1.0）
+    ApiDecl(ApiDecl),
+    /// `data_product Name { owner: ... }` — データ製品宣言（v103.1.0）
+    DataProduct(DataProductDecl),
 }
 
 // ── CepPatternDef (v42.1.0) ──────────────────────────────────────────────────
@@ -1118,6 +1168,8 @@ impl Item {
             Item::SchemaDef(s) => &s.span,
             Item::CepPatternDef(c) => &c.span,
             Item::ConstDef(c) => &c.span,  // v71.4.0
+            Item::ApiDecl(a) => &a.span,       // v102.1.0
+            Item::DataProduct(d) => &d.span,   // v103.1.0
         }
     }
 }

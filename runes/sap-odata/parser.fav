@@ -1,0 +1,27 @@
+-- SAP OData v4 JSON レスポンスパーサー（v100.6.0〜）
+-- OData v4 レスポンスから value 配列・count フィールドを抽出するヘルパー
+
+use sap_odata.types
+
+-- OData v4 の "value" 配列を JSON 文字列として抽出する
+-- レスポンス例: { "@odata.context": "...", "value": [...] }
+public fn odata_extract_value(json: String) -> Result<String, String> {
+    Json.get_array(Json.parse(json), "value")
+}
+
+-- OData v4 の "@odata.count" フィールドを取得する
+-- $count=true を指定した場合に含まれる総件数
+public fn odata_parse_count(json: String) -> Result<Int, String> {
+    Json.get_int(Json.parse(json), "@odata.count")
+}
+
+-- SAP OData v4 エラーレスポンスをパースして SapApiError を返す（v100.8.0）
+-- レスポンス例: {"error": {"code": "SY/530", "message": {"lang": "en", "value": "Entity not found"}}}
+public fn parse_sap_error(json: String) -> Result<SapApiError, String> {
+    bind error_json   <- Json.get_object(Json.parse(json), "error")
+    bind parsed_error <- Result.ok(Json.parse(error_json))
+    bind code         <- Json.get_string_req(parsed_error, "code")
+    bind msg_json     <- Json.get_object(parsed_error, "message")
+    bind message      <- Json.get_string_req(Json.parse(msg_json), "value")
+    Result.ok(SapApiError { code: code, message: message })
+}

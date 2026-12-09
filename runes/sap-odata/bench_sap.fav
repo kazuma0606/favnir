@@ -1,0 +1,14 @@
+-- SAP OData ベンチマーク Rune（v107.8.0）
+-- fav bench --sap --suite hardening 用の P95/P99 計測機能を提供する
+
+-- NOTE: v107.8.0 はスタブ実装。後続バージョンで `fav bench --sap --suite hardening` CLI オプションと
+--       P95/P99 計測アルゴリズム（リトライ・タイムアウト・サーキットブレーカー考慮）に昇格予定。
+public fn bench_sap_run(suite_name: String) -> String {
+    "BenchResult(suite=" ++ suite_name ++ ")"
+}
+
+-- ベンチマーク結果を整形して返す（スタブ）
+-- NOTE: v107.8.0 はスタブ実装。後続バージョンで P50/P95/P99 レポート生成に昇格予定。
+public fn bench_sap_report(result: String) -> String {
+    "report: " ++ result
+}

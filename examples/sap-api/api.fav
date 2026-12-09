@@ -1,0 +1,8 @@
+-- SAP API Example
+-- SAP S/4HANA の BusinessPartner を REST API として公開する
+-- BusinessPartner 型定義は runes/sap-odata/types.fav を参照
+
+api BusinessPartnerApi {
+  GET /business-partners      -> List[BusinessPartner]
+  GET /business-partners/{id} -> BusinessPartner
+}

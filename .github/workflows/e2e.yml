@@ -1,0 +1,60 @@
+name: SAP E2E
+
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - '**/*.md'
+  pull_request:
+    branches: [master]
+    paths-ignore:
+      - '**/*.md'
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  e2e:
+    name: SAP OData E2E
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build fav
+        run: cd fav && cargo build --locked
+
+      - name: Start SAP mock
+        run: docker compose -f infra/e2e-demo/sap-odata/docker-compose.yml up -d sap-mock
+
+      - name: Wait for mock (max 30s)
+        run: |
+          READY=0
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:4004/BusinessPartnerCollection > /dev/null 2>&1; then
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$READY" -eq 0 ]; then
+            echo "ERROR: Mock server did not start in time."
+            exit 1
+          fi
+
+      - name: Run E2E — pipeline
+        run: bash infra/e2e-demo/sap-odata/scripts/run-e2e-pipeline.sh
+
+      - name: Run E2E — serve
+        run: bash infra/e2e-demo/sap-odata/scripts/run-e2e-serve.sh
+
+      - name: Run E2E — showcase
+        run: bash infra/e2e-demo/favnir4-showcase/scripts/run-showcase.sh
+
+      - name: Teardown
+        if: always()
+        run: docker compose -f infra/e2e-demo/sap-odata/docker-compose.yml down

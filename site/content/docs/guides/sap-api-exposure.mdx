@@ -1,0 +1,215 @@
+---
+title: "SAP API Exposure Guide"
+order: 13
+category: "Guide"
+description: "SAP データを REST API として公開する完全ガイド（api 宣言 / fav serve / Lambda / OpenAPI）"
+---
+
+# SAP API Exposure Guide
+
+SAP から取得したデータを REST API として外部に公開する完全ガイドです。
+`api` 宣言でエンドポイントを定義し、`fav serve` でローカルサーバーを起動、
+AWS Lambda ハンドラを自動生成し、OpenAPI スキーマを出力するまでの流れを説明します。
+
+---
+
+## 全体像
+
+| ステップ | コマンド / 構文 | 出力 |
+|---|---|---|
+| 1. エンドポイント宣言 | `api` ブロック（`.fav` ファイル） | REST ルート定義 |
+| 2. ローカルサーバー起動 | `fav serve api.fav --port 8080` | HTTP サーバー |
+| 3. Lambda ハンドラ生成 | `fav build --target lambda-api api.fav` | Rust Lambda プロジェクト |
+| 4. OpenAPI スキーマ出力 | `fav api-spec api.fav --format openapi` | `openapi.json` |
+
+---
+
+## `api` 宣言構文
+
+`.fav` ファイルに `api` ブロックを記述することで REST エンドポイントを宣言します。
+
+```favnir
+api BusinessPartnerApi {
+    auth: Bearer
+    GET  /partners                  -> Page<BusinessPartner>
+    GET  /partners/{id: String}     -> BusinessPartner
+    POST /partners                  -> BusinessPartner  with NewBusinessPartner
+}
+```
+
+### フィールド説明
+
+| フィールド | 説明 |
+|---|---|
+| `auth: Bearer` | `Authorization: Bearer <token>` ヘッダーを必須化する。省略すると認証なし。 |
+| `GET /path -> Type` | GET エンドポイント。`-> Type` で返却型を指定する。 |
+| `POST /path -> Type with Body` | POST エンドポイント。`with Body` でリクエストボディ型を指定する。 |
+| `Page<T>` | ページネーション対応レスポンス。`Link: <next>` / `X-Total-Count` ヘッダーが自動付与される。 |
+
+実際の宣言例は `infra/e2e-demo/sap-odata/api.fav` を参照してください。
+
+---
+
+## `fav serve` — ローカル REST サーバー
+
+`api` 宣言ファイルを渡して HTTP サーバーを起動します。
+
+### 起動コマンド
+
+```bash
+fav serve api.fav --port 8080 --token secret
+```
+
+起動すると以下のように定義されたルートが表示されます。
+
+```
+Starting Favnir API server...
+  File: api.fav
+  Port: 8080
+
+  Routes:
+    GET  http://localhost:8080/partners
+    GET  http://localhost:8080/partners/{id}
+    POST http://localhost:8080/partners
+
+Server running. Press Ctrl+C to stop.
+```
+
+### Bearer 認証リクエスト
+
+`auth: Bearer` を宣言している場合、リクエストには `Authorization: Bearer <token>` ヘッダーが必要です。
+
+```bash
+# 認証ありリクエスト（200 OK）
+curl -H "Authorization: Bearer secret" http://localhost:8080/partners
+
+# 認証なしリクエスト（401 Unauthorized）
+curl http://localhost:8080/partners
+```
+
+### ページネーションヘッダー
+
+`Page<T>` を返すルートでは、自動的にページネーションヘッダーが付与されます。
+
+```bash
+curl -v "http://localhost:8080/partners?top=10&skip=0"
+```
+
+```
+< Link: <http://localhost:8080/partners?top=10&skip=10>; rel="next"
+< X-Total-Count: 0
+< Content-Type: application/json
+```
+
+クエリパラメータ `top`（取得件数）と `skip`（スキップ件数）でページを制御します。
+
+---
+
+## Lambda ハンドラ自動生成
+
+`fav build --target lambda-api` で `api` 宣言から AWS Lambda ハンドラを自動生成します。
+
+```bash
+fav build --target lambda-api api.fav --out ./lambda-handler/
+```
+
+```
+Generating Lambda handler...
+  File:   api.fav
+  Output: ./lambda-handler/
+
+  Generated:
+    ./lambda-handler/src/main.rs    -- Lambda エントリポイント
+    ./lambda-handler/Cargo.toml     -- 依存関係
+    ./lambda-handler/Makefile       -- デプロイ用
+```
+
+生成後は `make deploy` でデプロイできます。
+
+```bash
+cd lambda-handler && make deploy
+```
+
+---
+
+## OpenAPI スキーマ出力
+
+`fav api-spec` で `api` 宣言から OpenAPI 3.0 スキーマを自動生成します。
+
+```bash
+fav api-spec api.fav --format openapi --out openapi.json
+```
+
+出力例:
+
+```json
+{
+  "openapi": "3.0.0",
+  "info": { "title": "BusinessPartnerApi", "version": "1.0.0" },
+  "paths": {
+    "/partners": {
+      "get": {
+        "summary": "List BusinessPartner",
+        "parameters": [
+          { "name": "top", "in": "query", "schema": { "type": "integer" } },
+          { "name": "skip", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "OK" }
+        }
+      }
+    }
+  }
+}
+```
+
+`--format openapi` の他に `--format json`（Favnir 内部スキーマ）も指定できます。
+
+---
+
+## E2E デモ
+
+`infra/e2e-demo/sap-odata/api.fav` を使った完全な E2E デモ手順です。
+
+### 前提条件
+
+- Docker Compose が起動済みであること（SAP mock）
+- `fav` バイナリがインストール済みであること
+
+### デモ手順
+
+**Step 1: SAP mock を起動する**
+
+```bash
+docker compose -f infra/e2e-demo/sap-odata/docker-compose.yml up -d sap-mock
+```
+
+**Step 2: API サーバーを起動する**
+
+別ターミナルで実行します。
+
+```bash
+fav serve infra/e2e-demo/sap-odata/api.fav --port 8080 --token secret
+```
+
+**Step 3: curl でデータを取得する**
+
+```bash
+curl -H "Authorization: Bearer secret" \
+     "http://localhost:8080/partners?top=5"
+```
+
+**Step 4: Lambda ハンドラを生成する**
+
+```bash
+fav build --target lambda-api infra/e2e-demo/sap-odata/api.fav \
+     --out /tmp/lambda-handler/
+```
+
+**Step 5: OpenAPI スキーマを確認する**
+
+```bash
+fav api-spec infra/e2e-demo/sap-odata/api.fav --format openapi
+```
+
+デモスクリプト一式は `infra/e2e-demo/sap-odata/scripts/run-e2e.sh` を参照してください。

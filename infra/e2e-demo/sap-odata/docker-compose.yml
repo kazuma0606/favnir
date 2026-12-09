@@ -10,11 +10,18 @@ services:
       - "4004:4004"
     volumes:
       - ./mock:/app
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4004/BusinessPartnerCollection || exit 1"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
 
   favnir-runner:
     image: ghcr.io/favnir/fav:latest
     depends_on:
-      - sap-mock
+      sap-mock:
+        condition: service_healthy
     environment:
       - SAP_BASE_URL=http://sap-mock:4004
       - SAP_CLIENT=100

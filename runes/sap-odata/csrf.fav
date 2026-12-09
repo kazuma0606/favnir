@@ -1,0 +1,38 @@
+-- SAP OData CSRF トークン管理（v101.1.0）
+-- SAP OData では POST / PATCH / DELETE 前に CSRF トークン取得が必要
+use sap_odata.types
+
+-- Basic 認証ヘッダー値を生成する（内部ヘルパー）
+fn csrf_basic_auth_header(username: String, password: String) -> String {
+    String.concat(["Basic ", Base64.encode(String.concat([username, ":", password]))])
+}
+
+-- CSRF トークンを SAP から取得する
+-- X-CSRF-Token: Fetch ヘッダーで GET を送り、レスポンスヘッダーから値を抽出する
+public fn fetch_csrf_token(cfg: SapConfig) -> Result<String, String> {
+    bind resp <- Http.get_with_headers_raw(
+        String.concat([cfg.base_url, "/"]),
+        [
+            ("Authorization", csrf_basic_auth_header(cfg.username, cfg.password)),
+            ("X-CSRF-Token",  "Fetch"),
+            ("sap-client",    cfg.client)
+        ]
+    )
+    Http.get_response_header(resp, "X-CSRF-Token")
+}
+
+-- CSRF トークンを付与した OData POST
+-- fetch_csrf_token でトークンを取得し、X-CSRF-Token ヘッダーに付与して POST する
+public fn odata_post_with_csrf(cfg: SapConfig, entity_set: String, body: String) -> Result<String, String> {
+    bind token <- fetch_csrf_token(cfg)
+    Http.post_with_headers(
+        String.concat([cfg.base_url, "/", entity_set]),
+        body,
+        [
+            ("Authorization", csrf_basic_auth_header(cfg.username, cfg.password)),
+            ("X-CSRF-Token",  token),
+            ("Content-Type",  "application/json"),
+            ("Accept",        "application/json")
+        ]
+    )
+}

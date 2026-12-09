@@ -1,0 +1,25 @@
+# v104.6.0: SAP Real-World Platform showcase
+# Usage: docker-compose up
+
+services:
+  sap-mock:
+    image: clue/json-server
+    volumes:
+      - ../sap-odata/mock/db.json:/data/db.json
+    ports:
+      - "3000:80"
+
+  favnir-runner:
+    image: favnir/fav:latest
+    command: run pipeline.fav
+    depends_on:
+      - sap-mock
+    environment:
+      - SAP_BASE_URL=http://sap-mock/odata/v4
+      - SAP_CLIENT=100
+      # mock 環境では認証不要。実 SAP 接続時は以下を設定すること:
+      # - SAP_USER=<user>
+      # - SAP_PASSWORD=<pass>
+    volumes:
+      - .:/workspace
+    working_dir: /workspace

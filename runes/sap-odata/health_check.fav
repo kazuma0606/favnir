@@ -1,0 +1,14 @@
+-- SAP OData ヘルスチェック Rune（v107.7.0）
+-- fav serve --health エンドポイント用のヘルスチェック機能を提供する
+
+-- NOTE: v107.7.0 はスタブ実装。後続バージョンで `fav serve --health <path>` CLI オプションと
+--       HTTP ヘルスチェックレスポンス生成（JSON: status/version/sap_connection/uptime_sec）に昇格予定。
+public fn health_check_create(version: String) -> String {
+    "{\"status\":\"ok\",\"version\":\"" ++ version ++ "\"}"
+}
+
+-- ヘルスチェック結果を返す（スタブ）
+-- NOTE: v107.7.0 はスタブ実装。後続バージョンで実際の SAP 接続確認・uptime 計測に昇格予定。
+public fn health_check_status(check: String) -> String {
+    "healthy: " ++ check
+}

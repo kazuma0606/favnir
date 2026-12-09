@@ -2,11 +2,13 @@
 use sap_odata.delta
 
 type SapConfig = {
-    base_url: String,
-    client:   String,
-    username: String,
-    password: String,
-    auth:     String
+    base_url:   String,
+    client:     String,
+    username:   String,
+    password:   String,
+    auth:       String,
+    timeout_ms: Int,
+    max_retry:  Int
 }
 
 -- SAP 接続設定を環境変数から読み取る。
@@ -22,9 +24,24 @@ public fn sap_config_from_env() -> Result<SapConfig, String> {
         base_url,
         username,
         password,
-        client: Env.get_or("SAP_CLIENT", "100"),
-        auth:   Env.get_or("SAP_AUTH", "basic")
+        client:     Env.get_or("SAP_CLIENT", "100"),
+        auth:       Env.get_or("SAP_AUTH", "basic"),
+        timeout_ms: 30000,
+        max_retry:  3
     })
+}
+
+-- デフォルト設定（timeout_ms: 30000, max_retry: 3）で SapConfig を生成する（v101.4.0）
+public fn sap_config_default(base_url: String, client: String, username: String, password: String) -> SapConfig {
+    SapConfig {
+        base_url,
+        client,
+        username,
+        password,
+        auth:       "basic",
+        timeout_ms: 30000,
+        max_retry:  3
+    }
 }
 
 -- OData v4 クエリパラメータ（v85.5.0）
@@ -120,4 +137,12 @@ public fn SapEnvironment.from_string(name: String) -> SapEnvironment {
         "DEV" -> Dev
         _     -> Custom(name)
     }
+}
+
+-- SAP OData v4 生エラーレスポンス型（v100.8.0）
+-- OData ワイヤーフォーマット: {"error": {"code": "...", "message": {"lang": "en", "value": "..."}}}
+-- message フィールドは message.value を抽出した文字列（ネストオブジェクトではない）
+public type SapApiError = {
+    code:    String,
+    message: String  -- OData v4 の message.value フィールドを抽出した値
 }

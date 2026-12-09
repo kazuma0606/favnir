@@ -1,7 +1,7 @@
 # Roadmap v104.1.0 〜 v105.0.0 — SAP Real-World Platform 1.0 宣言
 
 Date: 2026-09-05
-Status: 未着手
+Status: 完了（v105.0.0 宣言完了）
 
 マスターロードマップ: [roadmap-v100.1-v105.0.md](roadmap-v100.1-v105.0.md)
 
@@ -11,7 +11,7 @@ Status: 未着手
 
 - 直前完了: v104.0.0「SAP Data Products 1.0 宣言」（tests = 4,367）
 - 本スプリントは SAP Real-World Platform Era の第 5 スプリント（最終）
-- 目標: v105.0.0「SAP Real-World Platform 1.0 宣言」（tests = 4,389）
+- 目標: v105.0.0「SAP Real-World Platform 1.0 宣言」（tests = 4,392）
 
 ### 着手前チェックリスト
 
@@ -36,16 +36,16 @@ OSS 公開準備を行い、「設計から実装、公開、運用まですべ�
 
 | バージョン | 内容 | テスト数 | 状態 |
 |---|---|---|---|
-| v104.1.0 | 総合 E2E シナリオ（SAP → pipeline → API 公開 → Data Product 登録） | 4367+2=4369 | 未着手 |
-| v104.2.0 | パフォーマンス計測（BP 1万件取得 / ページネーション / Lambda コールドスタート） | 4369+2=4371 | 未着手 |
-| v104.3.0 | `fav doctor --sap`（SAP 接続・設定・mock 動作を一括チェック） | 4371+2=4373 | 未着手 |
-| v104.4.0 | `fav infer --from sap-mock`（mock JSON から型を自動生成） | 4373+2=4375 | 未着手 |
-| v104.5.0 | エラーメッセージ改善（SAP OData エラーコード → 診断メッセージ強化） | 4375+2=4377 | 未着手 |
-| v104.6.0 | `favnir4-showcase` E2E デモ更新（実際に動く全層縦断デモ） | 4377+2=4379 | 未着手 |
-| v104.7.0 | 総合ドキュメント整備（SAP Real-World Platform 完全ガイド） | 4379+2=4381 | 未着手 |
-| v104.8.0 | OSS 公開準備（CONTRIBUTING.md / examples/ / GitHub テンプレート整備） | 4381+2=4383 | 未着手 |
-| v104.9.0 | コードフリーズ・最終確認 | 4383+2=4385 | 未着手 |
-| v105.0.0 | SAP Real-World Platform 1.0 宣言 ★大クリーンアップ | 4385+4=4389 | 未着手 |
+| v104.1.0 | 総合 E2E シナリオ（SAP → pipeline → API 公開 → Data Product 登録） | 4367+2=4369 | 完了 |
+| v104.2.0 | パフォーマンス計測（BP 1万件取得 / ページネーション / Lambda コールドスタート） | 4369+2=4371 | 完了 |
+| v104.3.0 | `fav doctor --sap`（SAP 接続・設定・mock 動作を一括チェック） | 4371+2=4373 | 完了 |
+| v104.4.0 | `fav infer --from sap-mock`（mock JSON から型を自動生成） | 4373+2=4375 | 完了 |
+| v104.5.0 | エラーメッセージ改善（SAP OData エラーコード → 診断メッセージ強化） | 4375+2=4377 | 完了 |
+| v104.6.0 | `favnir4-showcase` E2E デモ更新（実際に動く全層縦断デモ） | 4377+2=4379 | 完了 |
+| v104.7.0 | 総合ドキュメント整備（SAP Real-World Platform 完全ガイド） | 4379+2=4381 | 完了 |
+| v104.8.0 | OSS 公開準備（CONTRIBUTING.md / examples/ / GitHub テンプレート整備） | 4384+2=4386 | 完了 |
+| v104.9.0 | コードフリーズ・最終確認 | 4386+2=4388 | 完了 |
+| v105.0.0 | SAP Real-World Platform 1.0 宣言 ★大クリーンアップ | 4388+4=4392 | 完了 |
 
 ---
 
@@ -245,7 +245,7 @@ GitHub Public 化・OSS コミュニティ向けの整備を行う。
 
 ## v104.9.0 — コードフリーズ・最終確認
 
-- 全テスト通過確認（4,385 tests, 0 failures）
+- 全テスト通過確認（4,388 tests, 0 failures）
 - `cargo clippy --locked -- -D warnings` 通過
 - `./target/debug/fav fmt --check self/compiler.fav` 通過
 - `./target/debug/fav fmt --check self/checker.fav` 通過
@@ -283,7 +283,7 @@ GitHub Public 化・OSS コミュニティ向けの整備を行う。
 **大クリーンアップ**:
 - `cargo clean` 実施（target/ ディレクトリ削除）
 - `fav/tmp/hello.fav` 復元確認（cargo clean 後も存在することを確認）
-- `cargo test` で 4,389 tests, 0 failures を再確認
+- `cargo test` で 4,392 tests, 0 failures を再確認
 - `cargo build` で `./target/debug/fav` を再生成
 - 全 SAP ロードマップファイル（v100.1〜v105.0）の Status を「完了」に更新
 - `roadmap-v100.1-v105.0.md` の Status を「完了」に更新
@@ -294,7 +294,7 @@ GitHub Public 化・OSS コミュニティ向けの整備を行う。
 
 ## スプリント終了時の確認
 
-- [ ] 4,389 tests, 0 failures
+- [ ] 4,392 tests, 0 failures
 - [ ] `infra/e2e-demo/favnir4-showcase/scripts/run-showcase.sh` が ALL PASSED
 - [ ] `fav doctor --sap` が全チェックをクリア（mock 起動時）
 - [ ] `fav infer --from sap-mock` が動作する
@@ -302,7 +302,7 @@ GitHub Public 化・OSS コミュニティ向けの整備を行う。
 - [ ] `site/content/docs/guides/sap-real-world-platform.mdx` が存在する
 - [ ] `cargo clean` を実施する（★大クリーンアップ）
 - [ ] `fav/tmp/hello.fav` が cargo clean 後も存在することを確認する
-- [ ] `cargo test` で 4,389 tests, 0 failures を再確認する（cargo clean 後）
+- [ ] `cargo test` で 4,392 tests, 0 failures を再確認する（cargo clean 後）
 - [ ] `cargo build` で `./target/debug/fav` を再生成する
 - [ ] `cargo clippy --locked -- -D warnings` pass
 - [ ] `./target/debug/fav fmt --check self/compiler.fav` pass

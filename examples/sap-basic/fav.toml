@@ -1,0 +1,7 @@
+[project]
+name    = "sap-basic"
+version = "0.1.0"
+
+[sap]
+base_url = "${SAP_BASE_URL}"
+auth     = "basic"

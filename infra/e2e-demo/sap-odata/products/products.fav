@@ -1,0 +1,42 @@
+-- SAP Data Products E2E デモ
+-- BusinessPartner / SalesOrder を data_product として宣言する
+
+-- ============================================================
+-- BusinessPartner データ製品
+-- ============================================================
+
+type BusinessPartner {
+    partner_id:   String,
+    company_name: String,
+    country:      String,
+    email:        String?,
+    category:     String
+}
+
+data_product BusinessPartnerProduct {
+    owner:       "data-platform-team",
+    version:     "1.0.0",
+    description: "SAP BusinessPartner マスターデータ",
+    sla:         "99.9%",
+    schema:      BusinessPartner
+}
+
+-- ============================================================
+-- SalesOrder データ製品
+-- ============================================================
+
+type SalesOrder {
+    order_id:   String,
+    partner_id: String,
+    amount:     Float,
+    currency:   String,
+    status:     String
+}
+
+data_product SalesOrderProduct {
+    owner:       "sales-team",
+    version:     "1.0.0",
+    description: "SAP SalesOrder トランザクションデータ",
+    sla:         "99.5%",
+    schema:      SalesOrder
+}

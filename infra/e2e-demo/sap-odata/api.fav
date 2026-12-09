@@ -1,0 +1,5 @@
+api BusinessPartnerApi {
+    auth: Bearer
+    GET /partners               -> Page<BusinessPartner>
+    GET /partners/{id: String}  -> BusinessPartner
+}

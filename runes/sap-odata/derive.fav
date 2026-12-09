@@ -1,0 +1,14 @@
+-- SAP OData derive マクロ Rune（v106.7.0）
+-- 型定義への derive 宣言（Eq, Hash, Serialize, Deserialize 等）を提供する
+
+-- NOTE: v106.7.0 はスタブ実装。後続バージョンで `derive` キーワード構文（ast.rs/parser.rs 拡張）と
+--       checker.rs のトレイト自動導出に昇格予定。
+public fn derive_generate(ty_name: String, traits: String) -> String {
+    "derive(" ++ traits ++ ") for " ++ ty_name
+}
+
+-- NOTE: v106.7.0 はスタブ実装。後続バージョンで型定義に付与された derive 属性を
+--       checker.rs が解析してトレイト実装を自動生成する実装に昇格予定。
+public fn derive_traits(ty_name: String) -> String {
+    ty_name ++ ": [Eq, Hash, Serialize, Deserialize]"
+}

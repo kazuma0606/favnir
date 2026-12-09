@@ -1,0 +1,14 @@
+-- SAP OData 分散トレーシング Rune（v107.6.0）
+-- OpenTelemetry スパンを SAP API コールに付与する
+
+-- NOTE: v107.6.0 はスタブ実装。後続バージョンで `sap_odata.fav` への OTel 自動計装統合と
+--       vm.rs の OTel スパン生成・伝播処理（name/attributes 自動付与）に昇格予定。
+public fn otel_span_create(span_name: String) -> String {
+    "Span(name=" ++ span_name ++ ")"
+}
+
+-- OTel スパンを終了する（スタブ）
+-- NOTE: v107.6.0 はスタブ実装。後続バージョンで実際のスパン終了・エクスポート処理に昇格予定。
+public fn otel_span_end(span: String) -> String {
+    "ended: " ++ span
+}

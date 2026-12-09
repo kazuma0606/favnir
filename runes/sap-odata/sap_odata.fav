@@ -22,6 +22,8 @@ use sap_odata.audit
 use sap_odata.resilience
 use sap_odata.tenant
 use sap_odata.privacy
+use sap_odata.parser
+use sap_odata.pagination
 -- TODO(v95.x): use sap_odata.rpc および FunctionImportParam / function_import / action_import の re-export を追加する
 
 public type SapConfig                 = types.SapConfig
@@ -34,6 +36,10 @@ public type NewBusinessPartner        = business_partner.NewBusinessPartner
 public type BusinessPartnerPatch      = business_partner.BusinessPartnerPatch
 public fn sap_config_from_env() -> Result<SapConfig, String> {
     types.sap_config_from_env()
+}
+-- SapConfig デフォルトコンストラクタ re-export（v101.4.0〜）
+public fn sap_config_default(base_url: String, client: String, username: String, password: String) -> SapConfig {
+    types.sap_config_default(base_url, client, username, password)
 }
 public fn odata_get(cfg: SapConfig, entity_set: String, key: String) -> Result<String, String> {
     client.odata_get(cfg, entity_set, key)
@@ -190,6 +196,9 @@ public type BtpToken      = btp_auth.BtpToken
 public fn acquire_token_mock(cred: btp_auth.BtpCredential) -> BtpToken {
     btp_auth.acquire_token_mock(cred)
 }
+public fn acquire_oauth2_token(cred: btp_auth.BtpCredential) -> Result<BtpToken, String> {
+    btp_auth.acquire_oauth2_token(cred)
+}
 -- 監査ログ型 re-export（v99.2.0〜）
 public type AuditEvent  = audit.AuditEvent
 public type AuditTrail  = audit.AuditTrail
@@ -220,4 +229,46 @@ public fn mask<T>(value: T) -> Masked<T> {
 }
 public fn unmask_mock<T>(masked: Masked<T>) -> Result<T, String> {
     privacy.unmask_mock(masked)
+}
+-- パーサー re-export（v100.6.0〜v100.8.0）
+public type SapApiError = types.SapApiError
+public fn odata_extract_value(json: String) -> Result<String, String> {
+    parser.odata_extract_value(json)
+}
+public fn odata_parse_count(json: String) -> Result<Int, String> {
+    parser.odata_parse_count(json)
+}
+public fn parse_sap_error(json: String) -> Result<SapApiError, String> {
+    parser.parse_sap_error(json)
+}
+-- ページネーション re-export（v101.3.0〜）
+public fn odata_next_link(json: String) -> String {
+    pagination.odata_next_link(json)
+}
+public fn odata_has_next_page(json: String) -> Bool {
+    pagination.odata_has_next_page(json)
+}
+
+-- 名前付き SAP システムの接続識別子を返す（v105.4.0）
+-- sap_client: ベース SAP 接続（デフォルト環境）
+-- system_name: fav.toml [sap.systems.*] で定義したシステム名（例: "dev" / "prod"）
+-- NOTE: v105.4.0 はスタブ実装。後続バージョンで fav.toml [sap.systems.*] を読み込む実装に昇格予定。
+-- TODO(v105.x): 本実装では戻り値型を String から SapConfig 相当に変更する予定（破壊的変更の可能性あり）。
+public fn sap_system(sap_client: String, system_name: String) -> String {
+    sap_client ++ "?system=" ++ system_name
+}
+
+-- テナント ID から SAP クライアントコードを解決する（v105.5.0）
+-- tenant_id: テナント識別子（例: "TENANT_001"）
+-- NOTE: v105.5.0 はスタブ実装。後続バージョンで fav.toml または環境変数からテナントマップを読み込む実装に昇格予定。
+public fn sap_tenant_client_code(tenant_id: String) -> String {
+    "100"
+}
+
+-- SAP クライアントコードを差し替えた接続識別子を返す（v105.5.0）
+-- sap_client: ベース SAP 接続
+-- client_code: テナント固有の SAP クライアントコード（例: "100"）
+-- NOTE: v105.5.0 はスタブ実装（URL 文字列はスタブ用の仮表現）。後続バージョンで client_code を差し替えた SapConfig を返す実装に昇格予定。
+public fn sap_with_client(sap_client: String, client_code: String) -> String {
+    sap_client ++ "?sap-client=" ++ client_code
 }

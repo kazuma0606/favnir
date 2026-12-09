@@ -29,6 +29,8 @@ versions/v75-v80/<version>/
 versions/v80-v85/<version>/
 versions/v85-v90/<version>/
 versions/v90-v95/<version>/
+versions/v95-v100/<version>/
+versions/v100-v105/<version>/
 ```
 例: `v35.0B` なら `versions/v30-v35/v35.0B/` を、`v86.3.0` なら `versions/v80-v85/v86.3.0/` を探す。
 見つからない場合は `versions/` 配下を Glob で広く検索すること。

@@ -1,7 +1,7 @@
 # Roadmap v102.1.0 〜 v103.0.0 — SAP API Exposure 1.0
 
 Date: 2026-09-05
-Status: 未着手
+Status: 完了 ✅
 
 マスターロードマップ: [roadmap-v100.1-v105.0.md](roadmap-v100.1-v105.0.md)
 
@@ -9,9 +9,9 @@ Status: 未着手
 
 ## 前提
 
-- 直前完了: v102.0.0「SAP HTTP Layer 1.0 宣言」（tests = 4,323）
+- 直前完了: v102.0.0「SAP HTTP Layer 1.0 宣言」（tests = 4,325）
 - 本スプリントは SAP Real-World Platform Era の第 3 スプリント
-- 目標: v103.0.0「SAP API Exposure 1.0 宣言」（tests = 4,345）
+- 目標: v103.0.0「SAP API Exposure 1.0 宣言」（tests = 4,348）
 
 ### 着手前チェックリスト
 
@@ -36,16 +36,16 @@ OpenAPI スキーマを出力する。「SAP → Favnir → 外部アプリ」�
 
 | バージョン | 内容 | テスト数 | 状態 |
 |---|---|---|---|
-| v102.1.0 | `api` キーワード定義（REST エンドポイント宣言構文） | 4323+2=4325 | 未着手 |
-| v102.2.0 | `fav serve` — ローカル REST サーバー起動 | 4325+2=4327 | 未着手 |
-| v102.3.0 | Lambda ハンドラ自動生成（`fav build --target lambda-api`） | 4327+2=4329 | 未着手 |
-| v102.4.0 | OpenAPI スキーマ自動出力（`fav api-spec --format openapi`） | 4329+2=4331 | 未着手 |
-| v102.5.0 | Bearer トークン認証ミドルウェア（API ゲートウェイ連携） | 4331+2=4333 | 未着手 |
-| v102.6.0 | レスポンスページネーション（`Page<T>` → `Link: <next>` ヘッダー） | 4333+2=4335 | 未着手 |
-| v102.7.0 | E2E デモ（SAP BP → `fav serve` → curl 取得 → Lambda デプロイ） | 4335+2=4337 | 未着手 |
-| v102.8.0 | サイトドキュメント（SAP API Exposure ガイド） | 4337+2=4339 | 未着手 |
-| v102.9.0 | 安定化・コードフリーズ | 4339+2=4341 | 未着手 |
-| v103.0.0 | SAP API Exposure 1.0 宣言 ★クリーンアップ | 4341+4=4345 | 未着手 |
+| v102.1.0 | `api` キーワード定義（REST エンドポイント宣言構文） | 4325+2=4327 | 完了 ✅ |
+| v102.2.0 | `fav serve` — ローカル REST サーバー起動 | 4327+2=4329 | 完了 ✅ |
+| v102.3.0 | Lambda ハンドラ自動生成（`fav build --target lambda-api`） | 4329+2=4331 | 完了 ✅ |
+| v102.4.0 | OpenAPI スキーマ自動出力（`fav api-spec --format openapi`） | 4331+2=4333 | 完了 ✅ |
+| v102.5.0 | Bearer トークン認証ミドルウェア（API ゲートウェイ連携） | 4333+2=4335 | 完了 ✅ |
+| v102.6.0 | レスポンスページネーション（`Page<T>` → `Link: <next>` ヘッダー） | 4335+2=4337 | 完了 ✅ |
+| v102.7.0 | E2E デモ（SAP BP → `fav serve` → curl 取得 → Lambda デプロイ） | 4337+3=4340 | 完了 ✅ |
+| v102.8.0 | サイトドキュメント（SAP API Exposure ガイド） | 4340+2=4342 | 完了 ✅ |
+| v102.9.0 | 安定化・コードフリーズ | 4342+2=4344 | 完了 ✅ |
+| v103.0.0 | SAP API Exposure 1.0 宣言 ★クリーンアップ | 4344+4=4348 | 完了 ✅ |
 
 ---
 
@@ -112,7 +112,7 @@ $ curl http://localhost:8080/partners?top=5
 
 ## v102.3.0 — Lambda ハンドラ自動生成
 
-`api` 宣言から AWS Lambda ハンドラ（`handler.rs`）を自動生成する
+`api` 宣言から AWS Lambda ハンドラ（`src/main.rs`）を自動生成する
 `fav build --target lambda-api` オプションを追加する。
 
 ```bash
@@ -238,7 +238,7 @@ SAP mock → `fav serve` → curl → Lambda デプロイの縦断 E2E デモを
 
 ## v102.9.0 — 安定化・コードフリーズ
 
-- 全テスト通過確認（4,341 tests, 0 failures）
+- 全テスト通過確認（4,344 tests, 0 failures）
 - `cargo clippy --locked -- -D warnings` 通過
 - `./target/debug/fav fmt --check self/compiler.fav` 通過
 - `./target/debug/fav fmt --check self/checker.fav` 通過
@@ -267,21 +267,21 @@ SAP mock → `fav serve` → curl → Lambda デプロイの縦断 E2E デモを
 
 **クリーンアップ**:
 - `cargo clean` 実施
-- `cargo test` で 4,345 tests, 0 failures を再確認
+- `cargo test` で 4,348 tests, 0 failures を再確認
 - `cargo build` で `./target/debug/fav` を再生成
 
 ---
 
 ## スプリント終了時の確認
 
-- [ ] 4,345 tests, 0 failures
+- [ ] 4,348 tests, 0 failures
 - [ ] `api` キーワードがパーサーで解析できる
 - [ ] `fav serve api.fav` がローカル REST サーバーを起動する
 - [ ] `fav build --target lambda-api` が Lambda ハンドラを生成する
 - [ ] `fav api-spec --format openapi` が OpenAPI JSON を出力する
 - [ ] `infra/e2e-demo/sap-odata/api.fav` が存在する
 - [ ] `cargo clean` を実施する
-- [ ] `cargo test` で 4,345 tests, 0 failures を再確認する（cargo clean 後）
+- [ ] `cargo test` で 4,348 tests, 0 failures を再確認する（cargo clean 後）
 - [ ] `cargo clippy --locked -- -D warnings` pass
 - [ ] `./target/debug/fav fmt --check self/compiler.fav` pass
 - [ ] `./target/debug/fav fmt --check self/checker.fav` pass

@@ -112,6 +112,7 @@ use driver::{
     cmd_infer, cmd_infer_delta, cmd_infer_iceberg, cmd_infer_postgres, cmd_infer_proto, cmd_infer_snowflake, cmd_install, cmd_install_runes, cmd_lint, cmd_validate, cmd_contract_check, cmd_schema_diff, cmd_schema_migrate, cmd_catalog_push, cmd_catalog_search, cmd_policy_check_file, cmd_policy_list, inject_env_config, cmd_ha_run, cmd_migrate, cmd_upgrade, cmd_new, cmd_new_list,
     cmd_monitor, cmd_profile, cmd_profile_build, cmd_profile_compare, cmd_scaffold, cmd_transpile,
     cmd_certify, generate_enterprise_cert, cmd_marketplace_list, cmd_marketplace_publish, cmd_migrate_dry_run, cmd_migrate_ai, migrate_enterprise_import, cmd_publish, cmd_registry, cmd_repl, cmd_run, cmd_search, cmd_sla_report, cmd_test, cmd_test_enterprise, cmd_watch, cmd_watch2, cmd_learn,
+    cmd_sap_ping, cmd_sap_mock, cmd_infer_sap_mock,
     cmd_add, cmd_update, cmd_remove, cmd_login, cmd_info,
     cmd_generate_api, cmd_api_serve,
     cmd_ci_init,
@@ -216,6 +217,13 @@ COMMANDS:
     schema diff <old.fav> <new.fav>
                   Show field-level diff between two schema files.
                   Marks added fields as backward-compatible, removed/type-changed as BREAKING.
+    serve <file> [--port <n>] [--token <value>]
+                  Start a local REST server from an `api` declaration (default port 8080).
+                  --token enables Bearer token auth (also reads FAV_API_TOKEN env var).
+                  Each route returns a stub JSON response. See also: fav api-serve (annotation-based).
+    api-spec <file> --format openapi [--out <file>]
+                  Generate an OpenAPI 3.0 JSON schema from an `api` declaration.
+                  Prints to stdout if --out is omitted.
     lsp [--port <n>]
                   Run the Favnir Language Server scaffold.
     mcp           Start MCP server (JSON-RPC over stdin/stdout, protocol 2024-11-05).
@@ -810,6 +818,13 @@ fn main_impl() {
                         }));
                         i += 2;
                     }
+                    "--out" => {
+                        out = Some(args.get(i + 1).unwrap_or_else(|| {
+                            eprintln!("error: --out requires a directory path");
+                            process::exit(1);
+                        }));
+                        i += 2;
+                    }
                     other => {
                         file = Some(other);
                         i += 1;
@@ -886,6 +901,13 @@ fn main_impl() {
                     process::exit(1);
                 });
                 cmd_build_schema(f, out);
+            } else if matches!(target, Some("lambda-api")) {
+                let f = file.unwrap_or_else(|| {
+                    eprintln!("error: build --target lambda-api requires a source file");
+                    process::exit(1);
+                });
+                let out_dir = out.unwrap_or("lambda-handler");
+                driver::cmd_build_lambda_api(f, out_dir);
             } else {
                 // v71.6.0: --arch は --target native 専用。他ターゲットで指定された場合に警告する。
                 if arch.is_some() && !matches!(target, Some("native")) {
@@ -1768,10 +1790,68 @@ fn main_impl() {
         }
 
         // ── v54.5.0: fav doctor ──────────────────────────────────────────────
+        // ── v101.6.0: fav sap-mock ───────────────────────────────────────────────────
+        Some("sap-mock") => {
+            let port_arg = args.iter().position(|a| a == "--port").and_then(|i| args.get(i + 1));
+            let port = match port_arg {
+                Some(s) => match s.parse::<u16>() {
+                    Ok(p) => p,
+                    Err(_) => {
+                        eprintln!("error: invalid port '{}' (must be 1–65535)", s);
+                        process::exit(1);
+                    }
+                },
+                None => 4004,
+            };
+            let data_path = "infra/e2e-demo/sap-odata/mock/db.json";
+            let result = cmd_sap_mock(port, data_path);
+            if !result.is_empty() {
+                eprintln!("{}", result);
+                process::exit(1);
+            }
+        }
+
+        // ── v101.5.0: fav sap ping ───────────────────────────────────────────────────
+        Some("sap") => {
+            let sub = args.get(2).map(|s| s.as_str());
+            match sub {
+                Some("ping") => {
+                    let cwd  = match std::env::current_dir() {
+                        Ok(d) => d,
+                        Err(e) => {
+                            eprintln!("error: cannot determine working directory: {}", e);
+                            process::exit(1);
+                        }
+                    };
+                    let toml = crate::toml::FavToml::find_root(&cwd)
+                        .and_then(|root| crate::toml::FavToml::load(&root));
+                    let sap_cfg = toml.as_ref().and_then(|t| t.sap.as_ref());
+                    match sap_cfg {
+                        Some(cfg) => print!("{}", cmd_sap_ping(cfg)),
+                        None => {
+                            eprintln!("error: [sap] section not found in fav.toml");
+                            process::exit(1);
+                        }
+                    }
+                }
+                _ => {
+                    eprintln!("usage: fav sap ping");
+                    process::exit(1);
+                }
+            }
+        }
+
         Some("doctor") => {
-            let checks = driver::cmd_doctor_run();
-            let report = driver::cmd_doctor_collect(&checks);
-            println!("{report}");
+            let sap = args.iter().any(|a| a == "--sap");
+            if sap {
+                let checks = driver::cmd_doctor_sap_run();
+                let report = driver::cmd_doctor_sap_collect(&checks);
+                println!("{report}");
+            } else {
+                let checks = driver::cmd_doctor_run();
+                let report = driver::cmd_doctor_collect(&checks);
+                println!("{report}");
+            }
         }
 
         // ── v54.4.0: fav dq-report ───────────────────────────────────────────
@@ -2085,12 +2165,89 @@ fn main_impl() {
                     let query = args.get(3).map(|s| s.as_str()).unwrap_or("");
                     std::process::exit(cmd_catalog_search(query));
                 }
+                // v103.2.0: fav catalog list <file>
+                Some("list") => {
+                    let file = args.get(3).map(String::as_str).unwrap_or_else(|| {
+                        eprintln!("usage: fav catalog list <file.fav>");
+                        std::process::exit(1);
+                    });
+                    driver::cmd_catalog_list(file);
+                }
+                // v103.5.0: fav catalog diff --product <Name> --from <old.fav> --to <new.fav>
+                Some("diff") => {
+                    let product = args.windows(2)
+                        .find(|w| w[0] == "--product")
+                        .map(|w| w[1].as_str())
+                        .unwrap_or_else(|| {
+                            eprintln!("usage: fav catalog diff --product <Name> --from <old.fav> --to <new.fav>");
+                            std::process::exit(1);
+                        });
+                    let from_file = args.windows(2)
+                        .find(|w| w[0] == "--from")
+                        .map(|w| w[1].as_str())
+                        .unwrap_or_else(|| {
+                            eprintln!("usage: fav catalog diff --product <Name> --from <old.fav> --to <new.fav>");
+                            std::process::exit(1);
+                        });
+                    let to_file = args.windows(2)
+                        .find(|w| w[0] == "--to")
+                        .map(|w| w[1].as_str())
+                        .unwrap_or_else(|| {
+                            eprintln!("usage: fav catalog diff --product <Name> --from <old.fav> --to <new.fav>");
+                            std::process::exit(1);
+                        });
+                    driver::cmd_catalog_diff(product, from_file, to_file);
+                }
+                // v103.6.0: fav catalog export <file.fav> [--out <output.json>]
+                Some("export") => {
+                    let file = args.iter().skip(3).find(|a| !a.starts_with('-'))
+                        .map(String::as_str)
+                        .unwrap_or_else(|| {
+                            eprintln!("usage: fav catalog export <file.fav> [--out <output.json>]");
+                            std::process::exit(1);
+                        });
+                    let out_path = args.windows(2)
+                        .find(|w| w[0] == "--out")
+                        .map(|w| w[1].as_str());
+                    driver::cmd_catalog_export(file, out_path);
+                }
                 sub => {
                     eprintln!(
-                        "error: unknown subcommand `{}` for `fav catalog`\n  usage: fav catalog push --catalog <url>\n         fav catalog search <query>",
+                        "error: unknown subcommand `{}` for `fav catalog`\n  usage: fav catalog push --catalog <url>\n         fav catalog search <query>\n         fav catalog list <file.fav>\n         fav catalog diff --product <Name> --from <old.fav> --to <new.fav>\n         fav catalog export <file.fav> [--out <output.json>]",
                         sub.unwrap_or("(none)")
                     );
                     process::exit(1);
+                }
+            }
+        }
+
+        // v103.3.0: fav mesh validate <file>
+        // v103.4.0: fav mesh check-sla <file> [--product <Name>]
+        Some("mesh") => {
+            let sub = args.get(2).map(String::as_str).unwrap_or("");
+            match sub {
+                "validate" => {
+                    let file = args.get(3).map(String::as_str).unwrap_or_else(|| {
+                        eprintln!("usage: fav mesh validate <file.fav>");
+                        std::process::exit(1);
+                    });
+                    driver::cmd_mesh_validate(file);
+                }
+                "check-sla" => {
+                    let file = args.iter().skip(3).find(|a| !a.starts_with('-'))
+                        .map(String::as_str)
+                        .unwrap_or_else(|| {
+                            eprintln!("usage: fav mesh check-sla <file.fav> [--product <Name>]");
+                            std::process::exit(1);
+                        });
+                    let product = args.windows(2)
+                        .find(|w| w[0] == "--product")
+                        .map(|w| w[1].as_str());
+                    driver::cmd_mesh_check_sla(file, product);
+                }
+                _ => {
+                    eprintln!("unknown mesh subcommand '{sub}'; supported: validate, check-sla");
+                    std::process::exit(1);
                 }
             }
         }
@@ -2409,6 +2566,17 @@ fn main_impl() {
                         );
                         i += 2;
                     }
+                    "--file" => {
+                        path_arg = Some(
+                            args.get(i + 1)
+                                .unwrap_or_else(|| {
+                                    eprintln!("error: --file requires a path");
+                                    process::exit(1);
+                                })
+                                .clone(),
+                        );
+                        i += 2;
+                    }
                     "--catalog" => {
                         catalog_arg = Some(
                             args.get(i + 1)
@@ -2491,6 +2659,15 @@ fn main_impl() {
                     process::exit(1);
                 });
                 cmd_infer_iceberg(catalog, table, out_path.as_deref());
+                return;
+            }
+            if from_source.as_deref() == Some("sap-mock") {
+                let file = path_arg.as_deref().unwrap_or_else(|| {
+                    eprintln!("error: --from sap-mock requires --file <json_path>");
+                    process::exit(1);
+                });
+                let entity = table_name.as_deref().unwrap_or("BusinessPartner");
+                cmd_infer_sap_mock(file, entity, out_path.as_deref());
                 return;
             }
             if from_source.as_deref() == Some("sap") {
@@ -3349,6 +3526,33 @@ fn main_impl() {
             }
         },
 
+        // v102.2.0: fav serve <file> [--port <n>]
+        // v102.5.0: added [--token <value>]
+        Some("serve") => {
+            let file = args.iter().skip(2).find(|a| !a.starts_with('-')).cloned().unwrap_or_default();
+            let port = args.iter().position(|a| a == "--port")
+                .and_then(|i| args.get(i + 1))
+                .and_then(|p| p.parse::<u16>().ok())
+                .unwrap_or(8080);
+            let token = args.iter().position(|a| a == "--token")
+                .and_then(|i| args.get(i + 1))
+                .map(String::as_str);
+            driver::cmd_serve(&file, port, token);
+        }
+
+        // v102.4.0: fav api-spec <file> --format openapi [--out <file>]
+        Some("api-spec") => {
+            let file = args.iter().skip(2).find(|a| !a.starts_with('-')).cloned().unwrap_or_default();
+            let format = args.iter().position(|a| a == "--format")
+                .and_then(|i| args.get(i + 1))
+                .map(String::as_str)
+                .unwrap_or("openapi");
+            let out = args.iter().position(|a| a == "--out")
+                .and_then(|i| args.get(i + 1))
+                .map(String::as_str);
+            driver::cmd_api_spec(&file, format, out);
+        }
+
         Some("lsp") => {
             let mut port: Option<u16> = None;
             let mut i = 2usize;
@@ -3617,8 +3821,8 @@ fn main_impl() {
             println!("{}", driver::cmd_sla_check(config, from, to));
         }
 
-        // ── v95.8.0: fav sap-mock ────────────────────────────────────────────
-        Some("sap-mock") => {
+        // ── v95.8.0 sap-mock: v101.6.0 で上位 Some("sap-mock") アームに統合済み ──
+        Some("sap-mock-stub-legacy") => {
             let port: u16 = args.iter()
                 .position(|a| a == "--port")
                 .and_then(|i| args.get(i + 1))
@@ -3630,7 +3834,7 @@ fn main_impl() {
                 .map(|s| s.as_str())
                 .unwrap_or("runes/sap-odata/mock.fav")
                 .to_string();
-            driver::cmd_sap_mock(&driver::SapMockServer { port, fixtures });
+            driver::cmd_sap_mock_stub(&driver::SapMockServer { port, fixtures });
         }
 
         // ── v98.6.0: fav report ──────────────────────────────────────────────

@@ -1,12 +1,14 @@
 # Current — Favnir 進行状況
 
-最終更新: 2026-09-05 (v100.0.0)
+最終更新: 2026-09-16 (v110.0.0)
 
 ---
 
 ## 現行マスターロードマップ
 
-**進行中**: [roadmap/roadmap-v100.1-v105.0.md](roadmap/roadmap-v100.1-v105.0.md)（SAP Real-World Platform Era）
+**進行中**: [roadmap/roadmap-v105.1-v110.0.md](roadmap/roadmap-v105.1-v110.0.md)（SAP Platform Expansion Era）
+
+前フェーズ（完了）: [roadmap/roadmap-v100.1-v105.0.md](roadmap/roadmap-v100.1-v105.0.md)（SAP Real-World Platform Era 完了）
 
 前フェーズ（完了）: [roadmap/roadmap-v95.1-v100.0.md](roadmap/roadmap-v95.1-v100.0.md)（v100.0.0 宣言完了）
 
@@ -36,23 +38,23 @@
 
 ## 最新安定版
 
-**v100.0.0** — Favnir SAP Platform 1.0 宣言 — 4,279 tests（2026-09-04）
+**v110.0.0** — SAP Platform 2.0 宣言 — 4,500 tests（2026-09-16）
 
-- `cargo install fav --version "100.0.0"`
+- `cargo install fav --version "110.0.0"`
 
-前バージョン: v99.9.0 — コードフリーズ・最終確認 — 4,275 tests（2026-09-04）
+前バージョン: v109.9.0 — コードフリーズ・最終確認 — 4,496 tests（2026-09-16）
 
 ---
 
 ## 進行中バージョン
 
-**v100.1.0〜** — SAP E2E Foundation（Http.get_with_headers 修正・Docker E2E 実証）
+**v111.0.0** — 次スプリント開始
 
 ---
 
 ## 次に切る版
 
-**v100.0.0** — Favnir SAP Platform 1.0 宣言（v99.9.0 コードフリーズ完了後に実施）
+**v111.0.0** — （v110.0.0 完了後に実施）
 
 ---
 
@@ -112,5 +114,10 @@
 | v96.0 — SAP Real-time 1.0 | **完了** | v95.1〜v95.9（$delta・Event Mesh・Deep Insert・fav sap-mock）（2026-09-01） |
 | v97.0 — SAP Multi-system 1.0 | **完了** | v96.1〜v96.9（SapEnvironment・Snowflake 同期・CleanCore・CrossSystem JOIN・RetryPolicy）（2026-09-01） |
 | v98.0 — SAP Workflow 1.0 | **完了** | v97.1〜v97.9（!Approval 型・IFlowClient・MockWorkflowClient・Ctx.mock_workflow・ガイド）（2026-09-02） |
+| v102.0 — SAP HTTP Layer 1.0 | **完了** | v101.1〜v101.9（CSRF・OAuth2 Bearer・OData ページネーション・タイムアウト/リトライ・sap ping/mock・write 系プリミティブ・完全ガイド）（2026-09-07） |
+| v103.0 — SAP API Exposure 1.0 | **完了** | v102.1〜v102.9（`api` 宣言・`fav serve`・Lambda ハンドラ・OpenAPI スキーマ・Bearer 認証・ページネーション・E2E デモ・ガイド）（2026-09-08） |
+| v104.0 — SAP Data Products 1.0 | **完了** | v103.1〜v103.9（`data_product`・`fav catalog`・`fav mesh`・E2E デモ・ガイド）（2026-09-09） |
+| v108.0 — Platform Hardening 1.0 | **完了** | v107.1〜v107.9（SAP 信頼性基盤：リトライ・サーキットブレーカー・タイムアウト・接続プーリング・レート制限・分散トレーシング）（2026-09-14） |
+| v109.0 — Developer Experience 3.0 | **完了** | v108.1〜v108.9（LSP v3 強化・`fav doctor` v2・`fav repl` SAP・Playground・ミニスモーク）（2026-09-15） |
 
 詳細は [INDEX.md](INDEX.md) / [roadmap/roadmap-v70.1-v75.0.md](roadmap/roadmap-v70.1-v75.0.md) を参照。

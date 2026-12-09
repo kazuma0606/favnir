@@ -1,0 +1,14 @@
+-- SAP OData タイムアウト管理 Rune（v107.3.0）
+-- グローバルタイムアウト設定とステージ別オーバーライドを提供する
+
+-- NOTE: v107.3.0 はスタブ実装。後続バージョンで `fav.toml` の `[sap.timeouts]` セクション解析と
+--       vm.rs のタイムアウト適用ロジックに昇格予定。
+public fn timeout_config_create(global_ms: Int) -> String {
+    "TimeoutConfig(global=" ++ Int.to_string(global_ms) ++ "ms)"
+}
+
+-- NOTE: v107.3.0 はスタブ実装。後続バージョンで `timeout Xms` ステージ構文（ast.rs / parser.rs 拡張）と
+--       ステージ別タイムアウトテーブルに昇格予定。
+public fn timeout_stage_override(stage_name: String, timeout_ms: Int) -> String {
+    stage_name ++ ": " ++ Int.to_string(timeout_ms) ++ "ms"
+}

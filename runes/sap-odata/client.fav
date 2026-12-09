@@ -32,6 +32,39 @@ public fn odata_list(cfg: SapConfig, entity_set: String, params: ODataParams) ->
     ])
 }
 
+-- POST: エンティティ作成（OData v4 POST）
+-- body は JSON 文字列を呼び出し側で用意する
+public fn odata_create(cfg: SapConfig, entity_set: String, body: String) -> Result<String, String> {
+    bind url <- Result.ok(String.concat([cfg.base_url, "/", entity_set]))
+    Http.post_with_headers(url, body, [
+        ("Authorization", basic_auth_header(cfg.username, cfg.password)),
+        ("sap-client",    cfg.client),
+        ("Content-Type",  "application/json"),
+        ("Accept",        "application/json")
+    ])
+}
+
+-- PATCH: エンティティ更新（OData v4 PATCH）
+public fn odata_update(cfg: SapConfig, entity_set: String, key: String, body: String) -> Result<String, String> {
+    bind url <- Result.ok(String.concat([cfg.base_url, "/", entity_set, "('", key, "')"]))
+    Http.patch_with_headers(url, body, [
+        ("Authorization", basic_auth_header(cfg.username, cfg.password)),
+        ("sap-client",    cfg.client),
+        ("Content-Type",  "application/json"),
+        ("Accept",        "application/json")
+    ])
+}
+
+-- DELETE: エンティティ削除（OData v4 DELETE）
+public fn odata_delete(cfg: SapConfig, entity_set: String, key: String) -> Result<String, String> {
+    bind url <- Result.ok(String.concat([cfg.base_url, "/", entity_set, "('", key, "')"]))
+    Http.delete_with_headers(url, [
+        ("Authorization", basic_auth_header(cfg.username, cfg.password)),
+        ("sap-client",    cfg.client),
+        ("Accept",        "application/json")
+    ])
+}
+
 -- Basic 認証ヘッダー値を生成する（内部ヘルパー）
 -- String.concat は String を直接返す（Result ではない）ため bind 不要
 fn basic_auth_header(username: String, password: String) -> String {

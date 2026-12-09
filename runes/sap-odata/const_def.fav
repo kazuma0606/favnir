@@ -1,0 +1,14 @@
+-- SAP OData コンパイル時定数 Rune（v106.8.0）
+-- const キーワードによる定数定義を提供する
+
+-- NOTE: v106.8.0 はスタブ実装。後続バージョンで `const` キーワード構文（ast.rs/parser.rs 拡張）と
+--       checker.rs のコンパイル時定数型チェックに昇格予定。
+public fn const_define(name: String, value: String) -> String {
+    "const " ++ name ++ " = " ++ value
+}
+
+-- NOTE: v106.8.0 はスタブ実装。後続バージョンでコンパイル時定数テーブルから値を参照する
+--       実装に昇格予定。
+public fn const_resolve(name: String) -> String {
+    "resolve(" ++ name ++ ")"
+}

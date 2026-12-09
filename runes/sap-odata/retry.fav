@@ -1,0 +1,19 @@
+-- SAP OData エラーリカバリ Rune（v105.7.0）
+-- 指数バックオフ付きリトライとフォールバック処理を提供する
+
+-- 指数バックオフ付きリトライで OData パスに GET リクエストを送る
+-- path: OData エンティティパス（例: "/A_BusinessPartner?$top=10"）
+-- max_attempts: 最大試行回数
+-- base_delay_ms: 初回リトライ待機時間（ミリ秒）
+-- NOTE: v105.7.0 はスタブ実装。後続バージョンでクロージャ引数を受け取る実リトライロジックに昇格予定。
+public fn retry_with_backoff(path: String, max_attempts: Int, base_delay_ms: Int) -> Result<String, String> {
+    Result.ok("retry_with_backoff: " ++ path ++ " (attempts=" ++ Int.to_string(max_attempts) ++ ")")
+}
+
+-- フォールバック付きで OData パスに GET リクエストを送る（失敗時は fallback を返す）
+-- path: OData エンティティパス
+-- fallback: 失敗時に返すデフォルト値（JSON 文字列等）
+-- NOTE: v105.7.0 はスタブ実装。後続バージョンでクロージャ引数を受け取る実フォールバックロジックに昇格予定。
+public fn retry_with_fallback(path: String, fallback: String) -> Result<String, String> {
+    Result.ok("retry_with_fallback: " ++ path ++ " (fallback=" ++ fallback ++ ")")
+}

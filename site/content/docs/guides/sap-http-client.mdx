@@ -1,0 +1,258 @@
+---
+title: "SAP HTTP Client Guide"
+order: 13
+category: "Guide"
+description: "Favnir SAP HTTP クライアントの完全ガイド（認証・CSRF・ページネーション・リトライ・mock）"
+---
+
+# SAP HTTP Client Guide
+
+Favnir SAP HTTP Layer（v101.1〜v101.7）で実装した SAP S/4HANA OData クライアントの完全ガイド。
+CSRF トークン・OAuth2 Bearer 認証・OData ページネーション・タイムアウト / リトライ・
+ローカル mock サーバーまでをカバーする。
+
+---
+
+## 概要
+
+| 機能 | 関数 / コマンド | 導入バージョン |
+|---|---|---|
+| CSRF トークン取得・付与 | `fetch_csrf_token` / `odata_post_with_csrf` | v101.1.0 |
+| OAuth2 Bearer トークン認証 | `acquire_oauth2_token` / `BtpCredential` | v101.2.0 |
+| OData ページネーション | `odata_next_link` / `odata_has_next_page` | v101.3.0 |
+| タイムアウト / リトライ設定 | `SapConfig.timeout_ms` / `SapConfig.max_retry` | v101.4.0 |
+| SAP 接続テスト | `fav sap ping` | v101.5.0 |
+| ローカル mock サーバー | `fav sap-mock` | v101.6.0 |
+| write 系プリミティブ | `odata_create` / `odata_update` / `odata_delete` | v101.7.0 |
+
+---
+
+## fav.toml 設定
+
+プロジェクトルートの `fav.toml` に `[sap]` セクションを追加する。
+値には `${ENV_VAR}` 形式の環境変数参照を書ける。
+
+```toml
+[sap]
+base_url    = "${SAP_BASE_URL}"
+client      = "${SAP_CLIENT}"
+username    = "${SAP_USERNAME}"
+password    = "${SAP_PASSWORD}"
+auth        = "basic"          # "basic" または "bearer"
+timeout_ms  = 30000            # タイムアウト（ミリ秒）、デフォルト 30000
+max_retry   = 3                # リトライ回数、デフォルト 3
+```
+
+| フィールド | 説明 | デフォルト |
+|---|---|---|
+| `base_url` | SAP OData エンドポイント（例: `https://my.sap.example.com/sap/opu/odata/sap`） | 必須 |
+| `client` | SAP クライアント番号 | `"100"` |
+| `username` | 認証ユーザー名 | `""` |
+| `password` | 認証パスワード（Basic）またはトークン（Bearer） | `""` |
+| `auth` | 認証方式（`"basic"` または `"bearer"`） | `"basic"` |
+| `timeout_ms` | HTTP タイムアウト（ミリ秒） | `30000` |
+| `max_retry` | 失敗時のリトライ回数 | `3` |
+
+---
+
+## 認証
+
+### Basic 認証
+
+デフォルトの認証方式。`username` と `password` で SAP に接続する。
+
+```toml
+[sap]
+base_url = "${SAP_BASE_URL}"
+username = "${SAP_USERNAME}"
+password = "${SAP_PASSWORD}"
+auth     = "basic"
+```
+
+### OAuth2 Bearer トークン認証（SAP BTP）
+
+SAP BTP の OAuth2 client_credentials フローを使ってアクセストークンを取得し、
+後続のリクエストに Bearer ヘッダーとして付与する。
+
+```favnir
+import rune "sap-odata"
+
+-- BtpCredential を組み立ててトークンを取得する
+public fn fetch_bearer_token(ctx: AppCtx) -> Result<String, String> {
+    bind cred <- Result.ok(BtpCredential {
+        client_id:     ctx.env("BTP_CLIENT_ID"),
+        client_secret: ctx.env("BTP_CLIENT_SECRET"),
+        token_url:     ctx.env("BTP_TOKEN_URL")
+    })
+    bind token <- sap_odata.acquire_oauth2_token(cred)
+    Result.ok(token.access_token)
+}
+```
+
+`fav.toml` で `auth = "bearer"` を設定すると `fav sap ping` も Bearer ヘッダーを使用する。
+
+---
+
+## CSRF トークン
+
+SAP OData の POST / PUT / PATCH / DELETE 操作には事前に CSRF トークンの取得が必要。
+`X-CSRF-Token: Fetch` ヘッダーで GET を送り、レスポンスヘッダーの値を write リクエストに付与する。
+
+```favnir
+import rune "sap-odata"
+
+-- CSRF トークン付き POST の例
+public fn create_business_partner(cfg: SapConfig, body: String) -> Result<String, String> {
+    bind result <- sap_odata.odata_post_with_csrf(cfg, "A_BusinessPartner", body)
+    Result.ok(result)
+}
+```
+
+`odata_post_with_csrf` は内部で `fetch_csrf_token` を呼び出し、
+取得したトークンを `X-CSRF-Token` ヘッダーに自動付与する。
+
+---
+
+## OData ページネーション
+
+SAP OData は大量データを `@odata.nextLink` でページ分割して返す。
+`odata_next_link` と `odata_has_next_page` を使って全件を収集できる。
+
+```favnir
+import rune "sap-odata"
+
+-- 1 ページ目を取得し、次ページが存在するか確認する
+public fn fetch_first_page(cfg: SapConfig) -> Result<String, String> {
+    bind page <- sap_odata.odata_list(cfg, "A_BusinessPartner", ODataParams {
+        filter: "", select: "", top: 100, skip: 0
+    })
+    bind has_next <- Result.ok(sap_odata.odata_has_next_page(page))
+    bind next_url <- Result.ok(sap_odata.odata_next_link(page))
+    Result.ok(page)
+}
+
+-- 取得した nextLink URL で次ページを取得する
+public fn fetch_next_page(cfg: SapConfig, next_url: String) -> Result<String, String> {
+    sap_odata.odata_get_url(cfg, next_url)
+}
+```
+
+> **全件収集について**: `odata_has_next_page` / `odata_next_link` は次ページ判定・URL 抽出のプリミティブです。
+> 全ページを自動収集する場合は `ctx.sap` の高レベル API（`business_partners_query` + `fetch_all_pages`）の使用を推奨します。
+> 詳細は [SAP OData Query ガイド](/docs/runes/sap-odata) を参照してください。
+
+| 関数 | 説明 | 戻り値 |
+|---|---|---|
+| `odata_next_link(json)` | `@odata.nextLink` の URL を抽出する（存在しない場合 `""` を返す） | `String` |
+| `odata_has_next_page(json)` | 次ページが存在するかを確認する | `Bool` |
+
+---
+
+## タイムアウト / リトライ
+
+`fav.toml` の `[sap]` セクションでタイムアウトとリトライ回数を設定できる。
+
+```toml
+[sap]
+timeout_ms = 60000   # 60 秒タイムアウト（大量データ取得時）
+max_retry  = 5       # 最大 5 回リトライ
+```
+
+プログラムから `sap_config_default` でデフォルト設定の `SapConfig` を生成することもできる。
+
+```favnir
+import rune "sap-odata"
+
+-- デフォルト設定（timeout_ms=30000, max_retry=3）の SapConfig を生成
+-- NOTE: ctx.env は環境変数が未設定の場合にエラーを返す。
+--       本番コードでは Result 型でラップするか fav.toml の ${ENV_VAR} 参照を推奨する。
+public fn default_config(ctx: AppCtx) -> SapConfig {
+    sap_odata.sap_config_default(
+        ctx.env("SAP_BASE_URL"),
+        ctx.env("SAP_CLIENT"),
+        ctx.env("SAP_USERNAME"),
+        ctx.env("SAP_PASSWORD")
+    )
+}
+```
+
+---
+
+## write 操作
+
+`odata_create` / `odata_update` / `odata_delete` で SAP エンティティを作成・更新・削除できる。
+内部では `Http.post_with_headers` / `Http.patch_with_headers` / `Http.delete_with_headers`
+プリミティブを使用する。
+
+```favnir
+import rune "sap-odata"
+
+-- エンティティ作成（POST）
+public fn create_partner(cfg: SapConfig) -> Result<String, String> {
+    bind body <- Result.ok("{\"BusinessPartnerName\": \"New Corp\", \"BusinessPartnerCategory\": \"2\"}")
+    sap_odata.odata_create(cfg, "A_BusinessPartner", body)
+}
+
+-- エンティティ更新（PATCH）
+public fn update_partner(cfg: SapConfig, key: String) -> Result<String, String> {
+    bind body <- Result.ok("{\"BusinessPartnerName\": \"Updated Corp\"}")
+    sap_odata.odata_update(cfg, "A_BusinessPartner", key, body)
+}
+
+-- エンティティ削除（DELETE）
+public fn delete_partner(cfg: SapConfig, key: String) -> Result<String, String> {
+    sap_odata.odata_delete(cfg, "A_BusinessPartner", key)
+}
+```
+
+---
+
+## fav sap ping
+
+`fav.toml` の `[sap]` セクションを使って SAP への接続を確認する。
+
+```bash
+$ fav sap ping
+Checking SAP connection...
+  URL:    https://my.sap.example.com/sap/opu/odata/sap
+  Client: 100
+  Auth:   Basic
+
+  GET /A_BusinessPartner?$top=1 ... 200 (245ms)
+
+SAP connection: OK
+```
+
+接続に失敗した場合は `SAP connection: FAILED` が表示される。
+`[sap]` セクションが `fav.toml` に存在しない場合はエラーを出力して終了する。
+
+---
+
+## fav sap-mock
+
+ローカル開発用に `infra/e2e-demo/sap-odata/mock/db.json` を json-server でサーブする
+mock SAP サーバーをワンコマンドで起動する。
+
+```bash
+$ fav sap-mock --port 4004
+Starting SAP mock server...
+  Data: infra/e2e-demo/sap-odata/mock/db.json
+  Port: 4004
+
+  Endpoints:
+    GET  http://localhost:4004/BusinessPartnerCollection
+    POST http://localhost:4004/BusinessPartnerCollection
+    GET  http://localhost:4004/SalesOrderCollection
+    POST http://localhost:4004/SalesOrderCollection
+
+SAP mock server running. Press Ctrl+C to stop.
+```
+
+`json-server` が未インストールの場合はインストール手順を表示して終了する。
+
+```bash
+error: json-server is not installed.
+Install it with: npm install -g json-server
+```
+
+デフォルトポートは `4004`。`--port` オプションで変更できる。

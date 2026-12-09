@@ -1,0 +1,278 @@
+---
+title: "SAP Data Products Guide"
+order: 14
+category: "Guide"
+description: "SAP データを data_product として管理する完全ガイド（fav catalog / fav mesh）"
+---
+
+# SAP Data Products Guide
+
+SAP から取得したデータを「データ製品」として宣言・管理する完全ガイドです。
+`data_product` キーワードでオーナーと SLA を宣言し、
+`fav catalog` / `fav mesh` コマンドでチームが管理できる状態を作ります。
+
+---
+
+## 全体像
+
+| ステップ | コマンド / 構文 | 目的 |
+|---|---|---|
+| 1. 製品宣言 | `data_product` ブロック（`.fav` ファイル） | オーナー・SLA・スキーマを型安全に定義 |
+| 2. 一覧確認 | `fav catalog list <file>` | 製品一覧・バージョン・SLA を表示 |
+| 3. スキーマ検証 | `fav mesh validate <file>` | schema フィールドが型として定義済みか確認 |
+| 4. SLA 確認 | `fav mesh check-sla <file>` | SLA 未宣言の製品を検出 |
+| 5. 差分確認 | `fav catalog diff --product <Name> --from <old.fav> --to <new.fav>` | スキーマ後方互換性チェック |
+| 6. カタログ出力 | `fav catalog export <file> --out catalog.json` | OpenMetadata 互換 JSON を生成 |
+
+---
+
+## `data_product` 宣言構文
+
+`.fav` ファイルに `type` 宣言と `data_product` ブロックを記述することでデータ製品を定義します。
+
+```favnir
+-- スキーマとして使用する型を定義する
+type BusinessPartner {
+    partner_id:   String,
+    company_name: String,
+    country:      String,
+    email:        String?,
+    category:     String
+}
+
+-- データ製品を宣言する
+data_product BusinessPartnerProduct {
+    owner:       "data-platform-team",
+    version:     "1.0.0",
+    description: "SAP BusinessPartner マスターデータ",
+    sla:         "99.9%",
+    schema:      BusinessPartner
+}
+```
+
+### フィールド一覧
+
+| フィールド | 型 | 説明 |
+|---|---|---|
+| `owner` | `String` | 製品のオーナーチーム名 |
+| `version` | `String` | セマンティックバージョン（例: `"1.0.0"`） |
+| `description` | `String` | 製品の説明文 |
+| `sla` | `String` | SLA 値（例: `"99.9%"`） |
+| `schema` | 型名 | スキーマとして使用する `type` 宣言の名前 |
+
+---
+
+## `fav catalog list` — データ製品一覧
+
+ファイル内の全 `data_product` 宣言を `NAME / OWNER / SLA / SCHEMA` の 4 列テーブルで表示します。
+
+```bash
+fav catalog list products.fav
+```
+
+```
+NAME                           OWNER                SLA        SCHEMA
+BusinessPartnerProduct         data-platform-team   99.9%      BusinessPartner
+SalesOrderProduct              sales-team           99.5%      SalesOrder
+```
+
+---
+
+## `fav mesh validate` — スキーマ契約チェック
+
+各 `data_product` の `schema:` フィールドが同一ファイル内で `type` 宣言として定義されているかを静的検証します。
+
+```bash
+fav mesh validate products.fav
+```
+
+```
+OK: 2 data product(s) validated
+```
+
+スキーマが未定義の場合:
+
+```bash
+fav mesh validate pipeline.fav
+```
+
+```
+error: data_product 'SalesOrderCatalog': schema 'SalesOrder' is not defined
+```
+
+---
+
+## `fav mesh check-sla` — SLA 宣言チェック
+
+全製品の SLA 宣言状況を確認し、SLA 未宣言の製品を「違反」として検出します。
+
+```bash
+# 全製品チェック
+fav mesh check-sla products.fav
+```
+
+```
+SLA check: 2 data product(s)
+
+  BusinessPartnerProduct    sla: 99.9%     OK
+  SalesOrderProduct         sla: 99.5%     OK
+
+Result: 0 violation(s)
+```
+
+```bash
+# 特定製品のみチェック
+fav mesh check-sla products.fav --product BusinessPartnerProduct
+```
+
+```
+SLA check: BusinessPartnerProduct
+  sla: 99.9%
+  Status: OK
+```
+
+SLA 未宣言の製品がある場合（exit 1）— 全件チェック:
+
+```
+SLA check: 2 data product(s)
+
+  LegacyCatalog                  sla: -          VIOLATION: sla not declared
+
+Result: 1 violation(s)
+```
+
+`--product` 指定時の違反（exit 1）:
+
+```
+SLA check: LegacyCatalog
+  sla: -
+  Status: VIOLATION — sla not declared
+```
+
+---
+
+## `fav catalog diff` — スキーマ差分（後方互換性チェック）
+
+2 つの `.fav` ファイル間で `data_product` のスキーマ変化を検出し、後方互換性を評価します。
+
+```bash
+fav catalog diff --product BusinessPartnerProduct \
+  --from old/products.fav \
+  --to   new/products.fav
+```
+
+```
+Schema diff: BusinessPartnerProduct
+  old/products.fav -> new/products.fav
+
+  + email: String                   ADDED (compatible)
+  ~ region: String -> String?       CHANGED (compatible — optional化)
+
+Compatibility: BACKWARD_COMPATIBLE
+```
+
+フィールド削除・型変更（非互換）の場合:
+
+```
+Schema diff: SalesOrderProduct
+  old/products.fav -> new/products.fav
+
+  - amount: Float                   REMOVED (BREAKING)
+
+Compatibility: BREAKING_CHANGE
+```
+
+### 互換性ルール
+
+| 変更種別 | 判定 |
+|---|---|
+| フィールド追加 | `compatible` |
+| `T` → `T?`（optional 化） | `compatible` |
+| フィールド削除 | `BREAKING` |
+| 型変更（`String` → `Int` 等） | `BREAKING` |
+
+---
+
+## `fav catalog export` — JSON カタログ出力
+
+`data_product` 宣言から OpenMetadata / DataHub 互換の JSON カタログを生成します。
+
+```bash
+# stdout 出力（JSON をそのまま標準出力）
+fav catalog export products.fav
+```
+
+```json
+{
+  "entities": [ ... ]
+}
+```
+
+```bash
+# ファイル出力（--out 指定時のみ完了メッセージを表示）
+fav catalog export products.fav --out catalog.json
+```
+
+```
+Exporting catalog...
+  Output: catalog.json
+  Exported: 2 data products
+```
+
+生成される `catalog.json`:
+
+```json
+{
+  "entities": [
+    {
+      "name": "BusinessPartnerProduct",
+      "owner": "data-platform-team",
+      "version": "1.0.0",
+      "sla": "99.9%",
+      "schema": {
+        "type": "record",
+        "name": "BusinessPartner",
+        "fields": [
+          { "name": "partner_id",   "type": "String" },
+          { "name": "company_name", "type": "String" },
+          { "name": "country",      "type": "String" },
+          { "name": "email",        "type": "String?" },
+          { "name": "category",     "type": "String" }
+        ]
+      }
+    }
+  ]
+}
+```
+
+---
+
+## E2E デモ
+
+`infra/e2e-demo/sap-odata/products/products.fav` を使った縦断デモ手順です。
+
+```bash
+# Step 1: データ製品一覧
+fav catalog list infra/e2e-demo/sap-odata/products/products.fav
+
+# Step 2: スキーマ契約チェック
+fav mesh validate infra/e2e-demo/sap-odata/products/products.fav
+
+# Step 3: SLA 宣言チェック
+fav mesh check-sla infra/e2e-demo/sap-odata/products/products.fav
+
+# Step 4: カタログ JSON 出力
+fav catalog export infra/e2e-demo/sap-odata/products/products.fav --out catalog.json
+```
+
+詳細な期待出力は
+[E2E デモ README](https://github.com/favnir/favnir/blob/main/infra/e2e-demo/sap-odata/products/README.md)
+を参照してください。
+
+---
+
+## 関連ドキュメント
+
+- [SAP Integration Guide](/docs/guides/sap-integration) — SAP OData Rune の基本
+- [SAP API Exposure Guide](/docs/guides/sap-api-exposure) — SAP データの REST API 公開
+- [SAP HTTP Client Guide](/docs/guides/sap-http-client) — HTTP 認証・ページネーション

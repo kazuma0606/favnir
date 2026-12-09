@@ -1,0 +1,12 @@
+-- SAP OData エンティティバリデーター Rune（v106.3.0）
+-- SAP エンティティ固有のバリデーションルールを提供する
+
+-- NOTE: v106.3.0 はスタブ実装。後続バージョンで checker.rs と連携した `where` 節バリデーションに昇格予定。
+public fn validator_check_field(field: String, value: String) -> Result<String, String> {
+    Result.ok("validated: " ++ field ++ "=" ++ value)
+}
+
+-- NOTE: v106.3.0 はスタブ実装。後続バージョンで SAP 意味論的ルール（"1"/"2"/"3" のみ有効）の実チェックに昇格予定。
+public fn validator_check_category(category: String) -> Result<String, String> {
+    Result.ok("category_ok: " ++ category)
+}

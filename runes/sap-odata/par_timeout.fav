@@ -1,0 +1,14 @@
+-- SAP OData タイムアウト付き並列ステージ Rune（v106.5.0）
+-- par with timeout パイプライン実行を提供する
+
+-- NOTE: v106.5.0 はスタブ実装。後続バージョンで `par ... with timeout` 構文（ast.rs/parser.rs 拡張）と
+--       vm.rs のタイムアウト付き並列実行に昇格予定。
+public fn par_timeout_run(stages: String, timeout_ms: Int) -> Result<String, String> {
+    Result.ok("par_run(" ++ stages ++ ", timeout=" ++ Int.to_string(timeout_ms) ++ "ms)")
+}
+
+-- NOTE: v106.5.0 はスタブ実装。後続バージョンでタイムアウトしたステージの結果を None として
+--       残りの結果でマージする実装に昇格予定。
+public fn par_timeout_merge(results: String) -> String {
+    "merged: " ++ results
+}

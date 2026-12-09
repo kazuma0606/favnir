@@ -24,3 +24,30 @@ public fn acquire_token_mock(cred: BtpCredential) -> BtpToken {
         token_type:   "Bearer"
     }
 }
+
+-- Bearer トークンで Authorization ヘッダー値を生成する（内部ヘルパー）
+-- 呼び出し側が BtpToken を取得した後に bearer_auth_header(token.access_token) でヘッダー値を構築する
+fn bearer_auth_header(token: String) -> String {
+    String.concat(["Bearer ", token])
+}
+
+-- OAuth2 client_credentials フローで SAP BTP アクセストークンを取得する（v101.2.0）
+-- 既存の acquire_token_mock とは異なり実際の HTTP リクエストを送信する
+-- NOTE: client_id / client_secret は英数字・ハイフン・アンダースコアのみ想定。
+--       特殊文字を含む場合は String.url_encode（未実装）によるエンコードが必要。
+--       TODO(v101.x): String.url_encode VM プリミティブ追加後に form_body エンコードを適用する。
+-- NOTE: cred.scope は client_credentials フローでは SAP BTP のデフォルト scope が使用されるため省略。
+--       scope を明示指定する場合は "&scope=" を form_body に追加すること。
+public fn acquire_oauth2_token(cred: BtpCredential) -> Result<BtpToken, String> {
+    bind form_body <- Result.ok(String.concat([
+        "grant_type=client_credentials&client_id=", cred.client_id,
+        "&client_secret=", cred.client_secret
+    ]))
+    bind resp   <- Http.post_with_headers(cred.token_url, form_body, [
+        ("Content-Type", "application/x-www-form-urlencoded")
+    ])
+    bind parsed <- Result.ok(Json.parse(resp))
+    bind token  <- Json.get_string_req(parsed, "access_token")
+    bind exp    <- Json.get_int(parsed, "expires_in")
+    Result.ok(BtpToken { access_token: token, expires_in: exp, token_type: "Bearer" })
+}

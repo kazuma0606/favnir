@@ -4,6 +4,566 @@ Favnir のバージョン履歴。形式は [Keep a Changelog](https://keepachan
 
 ---
 
+## [v110.0.0] — 2026-09-16 — SAP Platform 2.0 宣言
+
+### Declaration
+- SAP Platform Expansion Era（v105.0.0〜v110.0.0）完成宣言
+- `fav/Cargo.toml` version: `109.0.0` → `110.0.0`
+
+### Added
+- `MILESTONE.md` に v110.0.0「SAP Platform 2.0 宣言」エントリを追加
+- `mod v110000_tests` を `driver.rs` に追加（4 tests: cargo_toml_version_is_110_0_0 / changelog_has_v110_0_0 / milestone_has_sap_platform_2 / e2e_workflow_exists）
+
+Total: 4,500 tests
+
+---
+
+## [v109.9.0] — 2026-09-16 — コードフリーズ・最終確認
+
+### Changed
+- `infra/e2e-demo/sap-odata/scripts/run-full-e2e.sh` を更新
+  （`# Requires: cargo build` コメント・`=== SAP Full E2E ===` ヘッダー・`=== Full E2E PASS ===` フッター追加）
+
+### Added
+- `e2e_full_script_path() -> &'static str` を `fav/src/driver.rs` に追加（Full E2E スクリプトパス返却スタブ）
+- `mod v109900_tests` を `driver.rs` に追加（2 tests: e2e_full_script_exists / e2e_full_script_path_correct）
+
+Total: 4,496 tests
+
+---
+
+## [v109.8.0] — 2026-09-16 — GitHub Actions CI に Docker Compose E2E 組み込み
+
+### Added
+- `.github/workflows/e2e.yml` を新規作成（SAP OData E2E: sap-mock 起動 → pipeline/serve/showcase スクリプト実行）
+- `e2e_workflow_path() -> &'static str` を `fav/src/driver.rs` に追加（e2e.yml パス返却スタブ）
+- `mod v109800_tests` を `driver.rs` に追加（2 tests: e2e_workflow_exists / e2e_workflow_path_correct）
+
+Total: 4,494 tests
+
+---
+
+## [v109.7.0] — 2026-09-16 — favnir4-showcase E2E スクリプト整備
+
+### Changed
+- `infra/e2e-demo/favnir4-showcase/scripts/run-showcase.sh` を更新
+  （`# Requires: cargo build` コメント・`=== SAP Showcase E2E ===` ヘッダー・`=== Showcase E2E PASS ===` フッター追加）
+
+### Added
+- `e2e_showcase_script_path() -> &'static str` を `fav/src/driver.rs` に追加（showcase E2E スクリプトパス返却スタブ）
+- `mod v109700_tests` を `driver.rs` に追加（2 tests: e2e_showcase_script_exists / e2e_showcase_script_path_correct）
+
+Total: 4,492 tests
+
+---
+
+## [v109.6.0] — 2026-09-16 — ページネーション E2E スクリプト整備
+
+### Added
+- `infra/e2e-demo/sap-odata/scripts/run-e2e-pagination.sh` を新規作成（pagination.fav 存在確認 + mock サーバー 3 ページ取得確認）
+- `infra/e2e-demo/sap-odata/mock/db.json` の `BusinessPartnerCollection` を 10 件から 30 件に拡充
+- `e2e_pagination_script_path() -> &'static str` を `fav/src/driver.rs` に追加（ページネーション E2E スクリプトパス返却スタブ）
+- `mod v109600_tests` を `driver.rs` に追加（2 tests: e2e_pagination_script_exists / e2e_pagination_script_path_correct）
+
+Total: 4,490 tests
+
+---
+
+## [v109.5.0] — 2026-09-16 — CSRF トークン取得 E2E スクリプト整備
+
+### Added
+- `infra/e2e-demo/sap-odata/scripts/run-e2e-csrf.sh` を新規作成（CSRF Rune 存在確認 + mock サーバー POST 疎通確認）
+- `e2e_csrf_script_path() -> &'static str` を `fav/src/driver.rs` に追加（CSRF E2E スクリプトパス返却スタブ）
+- `mod v109500_tests` を `driver.rs` に追加（2 tests: e2e_csrf_script_exists / e2e_csrf_script_path_correct）
+
+Total: 4,488 tests
+
+---
+
+## [v109.4.0] — 2026-09-16 — `fav doctor --sap` E2E スクリプト整備
+
+### Added
+- `infra/e2e-demo/sap-odata/scripts/run-e2e-doctor.sh` を新規作成（sap-mock 起動 → `fav doctor --sap` 実行 → 出力検証）
+- `e2e_doctor_script_path() -> &'static str` を `fav/src/driver.rs` に追加（doctor E2E スクリプトパス返却スタブ）
+- `mod v109400_tests` を `driver.rs` に追加（2 tests: e2e_doctor_script_exists / e2e_doctor_script_path_correct）
+
+Total: 4,486 tests
+
+---
+
+## [v109.3.0] — 2026-09-16 — `fav serve api.fav` E2E スクリプト整備
+
+### Added
+- `infra/e2e-demo/sap-odata/scripts/run-e2e-serve.sh` を新規作成（sap-mock 起動 → `fav serve api.fav` バックグラウンド起動 → curl 疎通確認 → 出力検証）
+- `e2e_serve_script_path() -> &'static str` を `fav/src/driver.rs` に追加（serve E2E スクリプトパス返却スタブ）
+- `mod v109300_tests` を `driver.rs` に追加（2 tests: e2e_serve_script_exists / e2e_serve_script_path_correct）
+
+Total: 4,484 tests
+
+---
+
+## [v109.2.0] — 2026-09-16 — `fav run pipeline.fav` E2E スクリプト整備
+
+### Added
+- `infra/e2e-demo/sap-odata/scripts/run-e2e-pipeline.sh` を新規作成（Docker Compose 起動 → `fav run pipeline.fav` 実行 → 出力確認）
+- `e2e_pipeline_script_path() -> &'static str` を `fav/src/driver.rs` に追加（E2E パイプラインスクリプトパス返却スタブ）
+- `mod v109200_tests` を `driver.rs` に追加（2 tests: e2e_pipeline_script_exists / e2e_pipeline_script_path_correct）
+
+Total: 4,482 tests
+
+---
+
+## [v109.1.0] — 2026-09-15 — Docker Compose E2E 基盤整備
+
+### Added
+- `docker_compose_e2e_path() -> &'static str` を `fav/src/driver.rs` に追加（E2E 設定ファイルパス返却スタブ）
+- `infra/e2e-demo/sap-odata/docker-compose.yml` に `healthcheck` を追加（`sap-mock` サービス）
+- `favnir-runner` の `depends_on` を `condition: service_healthy` に変更
+- `mod v109100_tests` を `driver.rs` に追加（2 tests: docker_compose_e2e_file_exists / docker_compose_e2e_path_correct）
+
+Total: 4,480 tests
+
+---
+
+## [v109.0.0] — 2026-09-15 — Developer Experience 3.0 宣言 ★クリーンアップ
+
+### Added
+- `mod v109000_tests` を `driver.rs` に追加（4 tests: cargo_toml_version_is_109_0_0 / changelog_has_v109_0_0 / milestone_has_developer_experience_3 / mini_smoke_script_exists）
+- `MILESTONE.md` に v109.0.0 Developer Experience 3.0 宣言エントリを追加
+- `fav/Cargo.toml` の version を `108.0.0` → `109.0.0` に更新
+
+### Changed
+- `cargo_toml_version_is_XXX` テスト全件を `"109.0.0"` に一括更新
+
+Total: 4,478 tests
+
+---
+
+## [v108.9.0] — 2026-09-15 — コードフリーズ・最終確認
+
+### Added
+- `code_freeze_checkpoint() -> &'static str` を `fav/src/driver.rs` に追加（スプリント完了チェックポイントスタブ、戻り値: `"v108-sprint-complete"`）
+- `mod v108900_tests` を `driver.rs` に追加（2 tests: code_freeze_sprint_complete / sprint_artifacts_exist）
+
+Total: 4,474 tests
+
+---
+
+## [v108.8.0] — 2026-09-15 — ミニスモーク（初の動的検証）
+
+### Added
+- `mini_smoke_script_path() -> &'static str` を `fav/src/driver.rs` に追加（SAP mini smoke テストスクリプトパス返却スタブ）
+- `infra/e2e-demo/sap-odata/scripts/run-mini-smoke.sh` を新規作成（Docker Compose + fav run 動的確認スクリプト）
+- `mod v108800_tests` を `driver.rs` に追加（2 tests: mini_smoke_script_exists / mini_smoke_script_path_correct）
+
+Total: 4,472 tests
+
+---
+
+## [v108.7.0] — 2026-09-15 — Playground 更新（SAP サンプルコード）
+
+### Added
+- `playground_sap_samples() -> Vec<&'static str>` を `fav/src/driver.rs` に追加（SAP Playground サンプル 4 件: Hello SAP / BusinessPartner Fetch / Batch Request / Schema Migration）
+- `site/content/docs/playground/sap-samples.mdx` を新規作成（SAP Playground サンプルガイドページ）
+- `mod v108700_tests` を `driver.rs` に追加（2 tests: playground_sap_function_defined / playground_sap_has_four_samples）
+
+Total: 4,470 tests
+
+---
+
+## [v108.6.0] — 2026-09-15 — `fav repl` SAP モード
+
+### Added
+- `repl_sap_banner(base_url: &str) -> String` を `fav/src/driver.rs` に追加（SAP REPL 起動バナー生成スタブ）
+- `mod v108600_tests` を `driver.rs` に追加（2 tests: repl_sap_function_defined / repl_sap_banner_contains_sap_mode）
+
+Total: 4,468 tests
+
+---
+
+## [v108.5.0] — 2026-09-15 — エラーメッセージ強化
+
+### Added
+- `error_message_hint(error_code: u16) -> &'static str` を `fav/src/driver.rs` に追加（SAP OData エラーコード別診断ヒント返却スタブ）
+- `mod v108500_tests` を `driver.rs` に追加（2 tests: error_message_hint_function_defined / error_message_hint_sap_401）
+
+Total: 4,466 tests
+
+---
+
+## [v108.4.0] — 2026-09-15 — `fav doctor` v2
+
+### Added
+- `doctor_v2_check_items() -> Vec<&'static str>` を `fav/src/driver.rs` に追加（SAP 統合固有 15 項目チェック一覧スタブ）
+- `mod v108400_tests` を `driver.rs` に追加（2 tests: doctor_v2_function_defined / doctor_v2_has_fifteen_checks）
+
+Total: 4,464 tests
+
+---
+
+## [v108.3.0] — 2026-09-15 — LSP v3: Rename Symbol
+
+### Added
+- `lsp_rename_symbol(old_name, new_name, source) -> String` を `fav/src/driver.rs` に追加（ソース文字列中の旧名を新名で一括置換するスタブ）
+- `mod v108300_tests` を `driver.rs` に追加（2 tests: lsp_rename_symbol_function_defined / lsp_rename_symbol_replaces_name）
+
+Total: 4,462 tests
+
+---
+
+## [v108.2.0] — 2026-09-14 — LSP v3: Semantic Tokens
+
+### Added
+- `lsp_semantic_token_kind(token: &str) -> &'static str` を `fav/src/driver.rs` に追加（トークン種別判定スタブ）
+- `mod v108200_tests` を `driver.rs` に追加（2 tests: lsp_semantic_tokens_function_defined / lsp_semantic_tokens_keyword_kind）
+
+Total: 4,460 tests
+
+---
+
+## [v108.1.0] — 2026-09-14 — LSP v3: Inlay Hints
+
+### Added
+- `lsp_inlay_hint_label(name: &str, ty: &str) -> String` を `fav/src/driver.rs` に追加（インレイヒントラベル生成スタブ）
+- `mod v108100_tests` を `driver.rs` に追加（2 tests: lsp_inlay_hints_function_defined / lsp_inlay_hints_returns_type_label）
+
+Total: 4,458 tests
+
+---
+
+## [v108.0.0] — 2026-09-14 — Platform Hardening 1.0 宣言
+
+### Added
+- Platform Hardening 1.0 宣言。`v108000_tests` 追加。
+
+Total: 4,456 tests
+
+---
+
+## [v107.0.0] — 2026-09-12 — Language Power 2.0 宣言
+
+### Added
+- Language Power 2.0 宣言。`v107000_tests` 追加。
+
+Total: 4,440 tests
+
+---
+
+## [v106.8.0] — 2026-09-11 — SAP rune: const_def
+
+### Added
+- [v106.8.0] `runes/sap-odata/const_def.fav` 追加（`public fn const_define` / `public fn const_resolve`）
+
+Total: 4,438 tests
+
+---
+
+## [v106.7.0] — 2026-09-11 — SAP rune: derive
+
+### Added
+- [v106.7.0] `runes/sap-odata/derive.fav` 追加
+
+Total: 4,436 tests
+
+---
+
+## [v106.5.0] — 2026-09-10 — SAP rune v6.5.0
+
+### Added
+- [v106.5.0] SAP rune 追加
+
+Total: 4,432 tests
+
+---
+
+## [v106.4.0] — 2026-09-10 — SAP rune v6.4.0
+
+### Added
+- [v106.4.0] SAP rune 追加
+
+Total: 4,430 tests
+
+---
+
+## [v106.3.0] — 2026-09-10 — SAP rune v6.3.0
+
+### Added
+- [v106.3.0] SAP rune 追加
+
+Total: 4,428 tests
+
+---
+
+## [v106.2.0] — 2026-09-10 — SAP rune v6.2.0
+
+### Added
+- [v106.2.0] SAP rune 追加
+
+Total: 4,426 tests
+
+---
+
+## [v106.1.0] — 2026-09-10 — SAP rune v6.1.0
+
+### Added
+- [v106.1.0] SAP rune 追加
+
+Total: 4,424 tests
+
+---
+
+## v106.0.0 — 2026-09-09 — SAP Platform Integration 宣言
+
+### Added
+- SAP Platform Integration 宣言。`v106000_tests` 追加。
+
+Total: 4,420 tests
+
+---
+
+## v105.9.0 — 2026-09-08 — Sprint 1 v9
+
+### Added
+- v105.9.0 スプリント完了
+
+Total: 4,418 tests
+
+---
+
+## v105.8.0 — 2026-09-08 — Sprint 1 v8
+
+### Added
+- v105.8.0 スプリント完了（runes/sap-odata/metrics.fav 追加）
+
+Total: 4,416 tests
+
+---
+
+## v105.7.0 — 2026-09-08 — Sprint 1 v7
+
+### Added
+- v105.7.0 スプリント完了（runes/sap-odata/retry.fav 追加）
+
+Total: 4,414 tests
+
+---
+
+## v105.6.0 — 2026-09-07 — Sprint 1 v6
+
+### Added
+- v105.6.0 スプリント完了
+
+Total: 4,412 tests
+
+---
+
+## v105.5.0 — 2026-09-07 — Sprint 1 v5
+
+### Added
+- v105.5.0 スプリント完了
+
+Total: 4,410 tests
+
+---
+
+## v105.4.0 — 2026-09-07 — Sprint 1 v4
+
+### Added
+- v105.4.0 スプリント完了
+
+Total: 4,408 tests
+
+---
+
+## v105.3.0 — 2026-09-06 — Sprint 1 v3
+
+### Added
+- v105.3.0 スプリント完了
+
+Total: 4,406 tests
+
+---
+
+## v105.2.0 — 2026-09-06 — Sprint 1 v2
+
+### Added
+- v105.2.0 スプリント完了
+
+Total: 4,404 tests
+
+---
+
+## v105.1.0 — 2026-09-06 — Sprint 1 v1
+
+### Added
+- v105.1.0 スプリント完了
+
+Total: 4,402 tests
+
+---
+
+## [v105.0.0] — 2026-09-05 — SAP Real World Platform 宣言
+
+### Added
+- SAP Real World Platform 宣言。`v105000_tests` 追加。
+
+Total: 4,400 tests
+
+---
+
+## 104.0.0 — 2026-09-04 — SAP 統合 Phase 4 完成
+
+### Added
+- 104.0.0 リリース。SAP 統合 Phase 4 完成。
+
+Total: 4,380 tests
+
+---
+
+## 103.9.0 — 2026-09-03 — SAP Sprint 9
+
+### Added
+- 103.9.0 スプリント完了
+
+Total: 4,374 tests
+
+---
+
+## 103.8.0 — 2026-09-03 — SAP Sprint 8
+
+### Added
+- 103.8.0 スプリント完了
+
+Total: 4,372 tests
+
+---
+
+## 103.7.0 — 2026-09-03 — SAP Sprint 7
+
+### Added
+- 103.7.0 スプリント完了
+
+Total: 4,370 tests
+
+---
+
+## 103.6.0 — 2026-09-02 — SAP Sprint 6
+
+### Added
+- 103.6.0 スプリント完了
+
+Total: 4,368 tests
+
+---
+
+## 103.5.0 — 2026-09-02 — SAP Sprint 5
+
+### Added
+- 103.5.0 スプリント完了
+
+Total: 4,366 tests
+
+---
+
+## 103.4.0 — 2026-09-02 — SAP Sprint 4
+
+### Added
+- 103.4.0 スプリント完了
+
+Total: 4,364 tests
+
+---
+
+## 103.3.0 — 2026-09-01 — SAP Sprint 3
+
+### Added
+- 103.3.0 スプリント完了
+
+Total: 4,362 tests
+
+---
+
+## 103.2.0 — 2026-09-01 — SAP Sprint 2
+
+### Added
+- 103.2.0 スプリント完了
+
+Total: 4,360 tests
+
+---
+
+## 103.1.0 — 2026-09-01 — SAP Sprint 1
+
+### Added
+- 103.1.0 スプリント完了
+
+Total: 4,358 tests
+
+---
+
+## 103.0.0 — 2026-08-31 — SAP 統合 Phase 3 完成
+
+### Added
+- 103.0.0 リリース。SAP 統合 Phase 3 完成。
+
+Total: 4,350 tests
+
+---
+
+## 102.9.0 — 2026-08-30 — SAP Sprint v2.9
+
+### Added
+- 102.9.0 スプリント完了
+
+Total: 4,344 tests
+
+---
+
+## 102.8.0 — 2026-08-30 — SAP Sprint v2.8
+
+### Added
+- 102.8.0 スプリント完了
+
+Total: 4,342 tests
+
+---
+
+## 102.7.0 — 2026-08-29 — SAP Sprint v2.7
+
+### Added
+- 102.7.0 スプリント完了（infra/e2e-demo/sap-odata/api.fav 追加）
+
+Total: 4,340 tests
+
+---
+
+## 102.0.0 — 2026-08-25 — SAP 統合 Phase 2 完成
+
+### Added
+- 102.0.0 リリース。SAP 統合 Phase 2 完成。
+
+Total: 4,300 tests
+
+---
+
+## 101.9.0 — 2026-08-24 — SAP Sprint v1.9
+
+### Added
+- 101.9.0 スプリント完了
+
+Total: 4,294 tests
+
+---
+
+## v101.0.0 — 2026-08-20 — SAP E2E Foundation 宣言
+
+### Added
+- v101.0.0 リリース。SAP E2E Foundation 宣言。
+
+Total: 4,260 tests
+
+---
+
 ## [v100.5.0] — 2026-09-06 — Docker E2E インフラ静的確認
 
 ### Added

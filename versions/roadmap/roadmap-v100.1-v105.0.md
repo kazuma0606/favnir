@@ -1,7 +1,7 @@
 # Favnir ロードマップ v100.1〜v105.0 — SAP Real-World Platform Era
 
 Date: 2026-09-05
-Status: 計画中（v100.0.0 完了時点）
+Status: 完了（v105.0.0 宣言完了）
 
 ---
 
@@ -80,39 +80,39 @@ v105.0 — SAP Real-World Platform 1.0 宣言 : 「設計から運用まで — 
 | バージョン | テスト数 | 増加 |
 |---|---|---|
 | v100.0.0（ベース） | 4,279 | — |
-| v100.1.0〜v100.9.0 | +2 × 9 = +18 | 4,297 |
-| v101.0.0（宣言） | +4 | 4,301 |
+| v100.1.0〜v100.9.0 | +2 × 9 + 2 = +20 | 4,299 |
+| v101.0.0（宣言） | +4 | 4,303 |
 | v101.1.0〜v101.9.0 | +2 × 9 = +18 | 4,319 |
 | v102.0.0（宣言） | +4 | 4,323 |
-| v102.1.0〜v102.9.0 | +2 × 9 = +18 | 4,341 |
-| v103.0.0（宣言） | +4 | 4,345 |
-| v103.1.0〜v103.9.0 | +2 × 9 = +18 | 4,363 |
-| v104.0.0（宣言） | +4 | 4,367 |
-| v104.1.0〜v104.9.0 | +2 × 9 = +18 | 4,385 |
-| v105.0.0（宣言） | +4 | 4,389 |
+| v102.1.0〜v102.9.0 | +2 × 8 + 3 = +19 | 4,344 |
+| v103.0.0（宣言） | +4 | 4,348 |
+| v103.1.0〜v103.9.0 | +2 × 9 = +18 | 4,366 |
+| v104.0.0（宣言） | +4 | 4,370 |
+| v104.1.0〜v104.9.0 | +2 × 9 = +18 | 4,388 |
+| v105.0.0（宣言） | +4 | 4,392 |
 
-**本スプリント合計**: +110 tests（4,279 → 4,389）
+**本スプリント合計**: +113 tests（4,279 → 4,392）
 
 ---
 
 ## ━━━━━━━━━━━━━━━━━━━━━━━━━━
-## Sprint 1: SAP E2E Foundation（v100.1〜v101.0）
+## Sprint 1: SAP E2E Foundation（v100.1〜v101.0）✅ 完了
 ## ━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 **テーマ**: 設計から動作へ — VM プリミティブ修正と Docker E2E 実証。
 
 | バージョン | 内容 | テスト数 | 状態 |
 |---|---|---|---|
-| v100.1.0 | `Http.get_with_headers(url, List<(String,String)>)` を vm.rs に実装 | 4279+2=4281 | 未着手 |
-| v100.2.0 | `Base64.encode` を vm.rs に追加（`String.base64_encode` のエイリアス） | 4281+2=4283 | 未着手 |
-| v100.3.0 | `docker-compose.yml` mock サーバーを `json-server` に差し替え（実在パッケージ） | 4283+2=4285 | 未着手 |
-| v100.4.0 | `fav run runes/sap-odata/client.fav` がランタイムエラーなく通ることを確認するテスト追加 | 4285+2=4287 | 未着手 |
-| v100.5.0 | Docker Compose 起動 → `pipeline.fav` が mock に HTTP 接続して結果を返す E2E 確認 | 4287+2=4289 | 未着手 |
-| v100.6.0 | OData v4 JSON レスポンスパース（`value` 配列の抽出・型変換） | 4289+2=4291 | 未着手 |
-| v100.7.0 | SAP OData write 系（POST / PATCH / DELETE）の mock 通信確認 | 4291+2=4293 | 未着手 |
-| v100.8.0 | SAP OData エラーレスポンス（`error.code` / `error.message`）の型パース | 4293+2=4295 | 未着手 |
-| v100.9.0 | 安定化・コードフリーズ | 4295+2=4297 | 未着手 |
-| v101.0.0 | SAP E2E Foundation 1.0 宣言 ★クリーンアップ | 4297+4=4301 | 未着手 |
+| v100.1.0 | `Http.get_with_headers(url, List<(String,String)>)` を vm.rs に実装 | 4279+2=4281 | 完了 |
+| v100.2.0 | `Base64.encode` を vm.rs に追加（`String.base64_encode` のエイリアス） | 4281+2=4283 | 完了 |
+| v100.3.0 | `docker-compose.yml` mock サーバーを `json-server` に差し替え（実在パッケージ） | 4283+2=4285 | 完了 |
+| v100.4.0 | `fav run runes/sap-odata/client.fav` がランタイムエラーなく通ることを確認するテスト追加 | 4285+2=4287 | 完了 |
+| v100.5.0 | Docker Compose 起動 → `pipeline.fav` が mock に HTTP 接続して結果を返す E2E 確認 | 4287+2=4289 | 完了 |
+| v100.6.0 | OData v4 JSON レスポンスパース（`value` 配列の抽出・型変換） | 4289+2=4291 | 完了 |
+| v100.7.0 | SAP OData write 系（POST / PATCH / DELETE）の mock 通信確認 | 4291+2=4293 | 完了 |
+| v100.8.0 | SAP OData エラーレスポンス（`error.code` / `error.message`）の型パース | 4293+2=4295 | 完了 |
+| v100.9.0 | 安定化・コードフリーズ | 4295+4=4299 | 完了 |
+| v101.0.0 | SAP E2E Foundation 1.0 宣言 ★クリーンアップ | 4299+4=4303 | 完了 ✅ |
 
 詳細: [roadmap-v100.1-v101.0.md](roadmap-v100.1-v101.0.md)
 
@@ -126,39 +126,39 @@ v105.0 — SAP Real-World Platform 1.0 宣言 : 「設計から運用まで — 
 
 | バージョン | 内容 | テスト数 | 状態 |
 |---|---|---|---|
-| v101.1.0 | CSRF トークン取得・付与（`X-CSRF-Token: Fetch` → write 操作ヘッダー添付） | 4301+2=4303 | 未着手 |
-| v101.2.0 | OAuth2 Bearer トークン認証（Basic → Bearer 切り替え、`BtpCredential` 対応） | 4303+2=4305 | 未着手 |
-| v101.3.0 | OData ページネーション自動追跡（`@odata.nextLink` / `$skiptoken` ループ） | 4305+2=4307 | 未着手 |
-| v101.4.0 | タイムアウト / リトライ設定（`SapClientConfig` に `timeout_ms` / `retry` フィールド追加） | 4307+2=4309 | 未着手 |
-| v101.5.0 | `fav sap ping` コマンド（SAP 接続テスト・認証確認） | 4309+2=4311 | 未着手 |
-| v101.6.0 | `fav sap-mock` コマンド（ローカル mock サーバー起動 / `json-server` ラッパー） | 4311+2=4313 | 未着手 |
-| v101.7.0 | `Http.post_with_headers` / `Http.patch_with_headers` / `Http.delete_with_headers` 追加 | 4313+2=4315 | 未着手 |
-| v101.8.0 | サイトドキュメント（SAP HTTP クライアント完全ガイド） | 4315+2=4317 | 未着手 |
-| v101.9.0 | 安定化・コードフリーズ | 4317+2=4319 | 未着手 |
-| v102.0.0 | SAP HTTP Layer 1.0 宣言 ★クリーンアップ | 4319+4=4323 | 未着手 |
+| v101.1.0 | CSRF トークン取得・付与（`X-CSRF-Token: Fetch` → write 操作ヘッダー添付） | 4301+2=4303 | 完了 ✅ |
+| v101.2.0 | OAuth2 Bearer トークン認証（Basic → Bearer 切り替え、`BtpCredential` 対応） | 4303+2=4305 | 完了 ✅ |
+| v101.3.0 | OData ページネーション自動追跡（`@odata.nextLink` / `$skiptoken` ループ） | 4305+2=4307 | 完了 ✅ |
+| v101.4.0 | タイムアウト / リトライ設定（`SapClientConfig` に `timeout_ms` / `retry` フィールド追加） | 4307+2=4309 | 完了 ✅ |
+| v101.5.0 | `fav sap ping` コマンド（SAP 接続テスト・認証確認） | 4309+2=4311 | 完了 ✅ |
+| v101.6.0 | `fav sap-mock` コマンド（ローカル mock サーバー起動 / `json-server` ラッパー） | 4311+2=4313 | 完了 ✅ |
+| v101.7.0 | `Http.post_with_headers` / `Http.patch_with_headers` / `Http.delete_with_headers` 追加 | 4313+2=4315 | 完了 ✅ |
+| v101.8.0 | サイトドキュメント（SAP HTTP クライアント完全ガイド） | 4315+2=4317 | 完了 ✅ |
+| v101.9.0 | 安定化・コードフリーズ | 4317+2=4319 | 完了 ✅ |
+| v102.0.0 | SAP HTTP Layer 1.0 宣言 ★クリーンアップ | 4321+4=4325 | 完了 ✅ |
 
 詳細: [roadmap-v101.1-v102.0.md](roadmap-v101.1-v102.0.md)
 
 ---
 
 ## ━━━━━━━━━━━━━━━━━━━━━━━━━━
-## Sprint 3: SAP API Exposure（v102.1〜v103.0）
+## Sprint 3: SAP API Exposure（v102.1〜v103.0）✅ 完了
 ## ━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 **テーマ**: SAP データを REST API として型安全に外に出す。
 
 | バージョン | 内容 | テスト数 | 状態 |
 |---|---|---|---|
-| v102.1.0 | `api` キーワード定義（REST エンドポイント宣言構文） | 4323+2=4325 | 未着手 |
-| v102.2.0 | `fav serve` — ローカル REST サーバー起動（`api` 宣言から自動生成） | 4325+2=4327 | 未着手 |
-| v102.3.0 | Lambda ハンドラ自動生成（`fav build --target lambda-api`） | 4327+2=4329 | 未着手 |
-| v102.4.0 | OpenAPI スキーマ自動出力（`fav api-spec --format openapi`） | 4329+2=4331 | 未着手 |
-| v102.5.0 | Bearer トークン認証ミドルウェア（API ゲートウェイ連携） | 4331+2=4333 | 未着手 |
-| v102.6.0 | レスポンスのページネーション（`Page<T>` → `Link: <next>` ヘッダー） | 4333+2=4335 | 未着手 |
-| v102.7.0 | E2E デモ（SAP BP → `fav serve` → curl で取得 → Lambda デプロイ） | 4335+2=4337 | 未着手 |
-| v102.8.0 | サイトドキュメント（SAP API Exposure ガイド） | 4337+2=4339 | 未着手 |
-| v102.9.0 | 安定化・コードフリーズ | 4339+2=4341 | 未着手 |
-| v103.0.0 | SAP API Exposure 1.0 宣言 ★クリーンアップ | 4341+4=4345 | 未着手 |
+| v102.1.0 | `api` キーワード定義（REST エンドポイント宣言構文） | 4325+2=4327 | 完了 ✅ |
+| v102.2.0 | `fav serve` — ローカル REST サーバー起動（`api` 宣言から自動生成） | 4327+2=4329 | 完了 ✅ |
+| v102.3.0 | Lambda ハンドラ自動生成（`fav build --target lambda-api`） | 4329+2=4331 | 完了 ✅ |
+| v102.4.0 | OpenAPI スキーマ自動出力（`fav api-spec --format openapi`） | 4331+2=4333 | 完了 ✅ |
+| v102.5.0 | Bearer トークン認証ミドルウェア（API ゲートウェイ連携） | 4333+2=4335 | 完了 ✅ |
+| v102.6.0 | レスポンスのページネーション（`Page<T>` → `Link: <next>` ヘッダー） | 4335+2=4337 | 完了 ✅ |
+| v102.7.0 | E2E デモ（SAP BP → `fav serve` → curl で取得 → Lambda デプロイ） | 4337+3=4340 | 完了 ✅ |
+| v102.8.0 | サイトドキュメント（SAP API Exposure ガイド） | 4340+2=4342 | 完了 ✅ |
+| v102.9.0 | 安定化・コードフリーズ | 4342+2=4344 | 完了 ✅ |
+| v103.0.0 | SAP API Exposure 1.0 宣言 ★クリーンアップ | 4344+4=4348 | 完了 ✅ |
 
 詳細: [roadmap-v102.1-v103.0.md](roadmap-v102.1-v103.0.md)
 
@@ -172,16 +172,16 @@ v105.0 — SAP Real-World Platform 1.0 宣言 : 「設計から運用まで — 
 
 | バージョン | 内容 | テスト数 | 状態 |
 |---|---|---|---|
-| v103.1.0 | `data_product` キーワード（オーナー・SLA・スキーマの宣言構文） | 4345+2=4347 | 未着手 |
-| v103.2.0 | `fav catalog list` — データ製品一覧表示 | 4347+2=4349 | 未着手 |
-| v103.3.0 | データ製品間スキーマ契約チェック（`fav mesh validate`） | 4349+2=4351 | 未着手 |
-| v103.4.0 | SLA 違反検出（`SlaViolation` 型 + `fav mesh check-sla`） | 4351+2=4353 | 未着手 |
-| v103.5.0 | データ製品バージョン管理（`version` フィールド / 後方互換性チェック） | 4353+2=4355 | 未着手 |
-| v103.6.0 | カタログ JSON 出力（OpenMetadata / DataHub 互換フォーマット） | 4355+2=4357 | 未着手 |
-| v103.7.0 | E2E デモ（SAP BP / SalesOrder を data_product 化 → catalog 登録 → SLA チェック） | 4357+2=4359 | 未着手 |
-| v103.8.0 | サイトドキュメント（Data Products ガイド） | 4359+2=4361 | 未着手 |
-| v103.9.0 | 安定化・コードフリーズ | 4361+2=4363 | 未着手 |
-| v104.0.0 | SAP Data Products 1.0 宣言 ★クリーンアップ | 4363+4=4367 | 未着手 |
+| v103.1.0 | `data_product` キーワード（オーナー・SLA・スキーマの宣言構文） | 4348+2=4350 | 完了 ✅ |
+| v103.2.0 | `fav catalog list` — データ製品一覧表示 | 4350+2=4352 | 完了 ✅ |
+| v103.3.0 | データ製品間スキーマ契約チェック（`fav mesh validate`） | 4352+2=4354 | 完了 ✅ |
+| v103.4.0 | SLA 違反検出（`SlaViolation` 型 + `fav mesh check-sla`） | 4354+2=4356 | 完了 ✅ |
+| v103.5.0 | データ製品バージョン管理（`version` フィールド / 後方互換性チェック） | 4356+2=4358 | 完了 ✅ |
+| v103.6.0 | カタログ JSON 出力（OpenMetadata / DataHub 互換フォーマット） | 4358+2=4360 | 完了 ✅ |
+| v103.7.0 | E2E デモ（SAP BP / SalesOrder を data_product 化 → catalog 登録 → SLA チェック） | 4360+2=4362 | 完了 ✅ |
+| v103.8.0 | サイトドキュメント（Data Products ガイド） | 4362+2=4364 | 完了 ✅ |
+| v103.9.0 | 安定化・コードフリーズ | 4364+2=4366 | 完了 ✅ |
+| v104.0.0 | SAP Data Products 1.0 宣言 ★クリーンアップ | 4366+4=4370 | 完了 ✅ |
 
 詳細: [roadmap-v103.1-v104.0.md](roadmap-v103.1-v104.0.md)
 
@@ -195,16 +195,16 @@ v105.0 — SAP Real-World Platform 1.0 宣言 : 「設計から運用まで — 
 
 | バージョン | 内容 | テスト数 | 状態 |
 |---|---|---|---|
-| v104.1.0 | 総合 E2E シナリオ（SAP → pipeline → API 公開 → Data Product 登録） | 4367+2=4369 | 未着手 |
-| v104.2.0 | パフォーマンス計測（BP 1万件取得 / ページネーション時間 / Lambda コールドスタート） | 4369+2=4371 | 未着手 |
-| v104.3.0 | `fav doctor --sap`（SAP 接続・設定・mock 動作を一括チェック） | 4371+2=4373 | 未着手 |
-| v104.4.0 | `fav infer --from sap-mock`（mock JSON から型を自動生成） | 4373+2=4375 | 未着手 |
-| v104.5.0 | エラーメッセージ改善（SAP OData エラーコード → Favnir E0xxx 対応表） | 4375+2=4377 | 未着手 |
-| v104.6.0 | `favnir4-showcase` E2E デモ更新（実際に動く SAP + API + Data Product） | 4377+2=4379 | 未着手 |
-| v104.7.0 | 総合ドキュメント整備（SAP Real-World Platform 完全ガイド） | 4379+2=4381 | 未着手 |
-| v104.8.0 | OSS 公開準備（CONTRIBUTING.md / examples/ 整備） | 4381+2=4383 | 未着手 |
-| v104.9.0 | コードフリーズ・最終確認 | 4383+2=4385 | 未着手 |
-| v105.0.0 | SAP Real-World Platform 1.0 宣言 ★大クリーンアップ | 4385+4=4389 | 未着手 |
+| v104.1.0 | 総合 E2E シナリオ（SAP → pipeline → API 公開 → Data Product 登録） | 4370+2=4372 | 未着手 |
+| v104.2.0 | パフォーマンス計測（BP 1万件取得 / ページネーション時間 / Lambda コールドスタート） | 4372+2=4374 | 未着手 |
+| v104.3.0 | `fav doctor --sap`（SAP 接続・設定・mock 動作を一括チェック） | 4374+2=4376 | 未着手 |
+| v104.4.0 | `fav infer --from sap-mock`（mock JSON から型を自動生成） | 4376+2=4378 | 未着手 |
+| v104.5.0 | エラーメッセージ改善（SAP OData エラーコード → Favnir E0xxx 対応表） | 4378+2=4380 | 未着手 |
+| v104.6.0 | `favnir4-showcase` E2E デモ更新（実際に動く SAP + API + Data Product） | 4380+2=4382 | 未着手 |
+| v104.7.0 | 総合ドキュメント整備（SAP Real-World Platform 完全ガイド） | 4382+2=4384 | 未着手 |
+| v104.8.0 | OSS 公開準備（CONTRIBUTING.md / examples/ 整備） | 4384+2=4386 | 未着手 |
+| v104.9.0 | コードフリーズ・最終確認 | 4386+2=4388 | 未着手 |
+| v105.0.0 | SAP Real-World Platform 1.0 宣言 ★大クリーンアップ | 4388+4=4392 | 完了 |
 
 詳細: [roadmap-v104.1-v105.0.md](roadmap-v104.1-v105.0.md)
 
@@ -214,13 +214,13 @@ v105.0 — SAP Real-World Platform 1.0 宣言 : 「設計から運用まで — 
 
 | スプリント | バージョン範囲 | テーマ | 宣言バージョン | テスト累計 |
 |---|---|---|---|---|
-| Sprint 1 | v100.1〜v101.0 | SAP E2E Foundation（VM 修正・mock・E2E 実証） | v101.0.0 | 4,301 |
-| Sprint 2 | v101.1〜v102.0 | SAP HTTP Layer（CSRF / OAuth2 / ページネーション） | v102.0.0 | 4,323 |
-| Sprint 3 | v102.1〜v103.0 | SAP API Exposure（fav serve / Lambda / OpenAPI） | v103.0.0 | 4,345 |
-| Sprint 4 | v103.1〜v104.0 | SAP Data Products（data_product / catalog / SLA） | v104.0.0 | 4,367 |
-| Sprint 5 | v104.1〜v105.0 | SAP Real-World Platform 1.0 宣言（統合・OSS 準備） | v105.0.0 | 4,389 |
+| Sprint 1 | v100.1〜v101.0 | SAP E2E Foundation（VM 修正・mock・E2E 実証） | v101.0.0 ✅ | 4,303 |
+| Sprint 2 | v101.1〜v102.0 | SAP HTTP Layer（CSRF / OAuth2 / ページネーション） | v102.0.0 ✅ | 4,325 |
+| Sprint 3 | v102.1〜v103.0 | SAP API Exposure（fav serve / Lambda / OpenAPI） | v103.0.0 ✅ | 4,348 |
+| Sprint 4 | v103.1〜v104.0 | SAP Data Products（data_product / catalog / SLA） | v104.0.0 ✅ | 4,370 |
+| Sprint 5 | v104.1〜v105.0 | SAP Real-World Platform 1.0 宣言（統合・OSS 準備） | v105.0.0 | 4,392 |
 
-**合計**: +110 tests（4,279 → 4,389）
+**合計**: +113 tests（4,279 → 4,392）
 
 ### 参考リンク
 

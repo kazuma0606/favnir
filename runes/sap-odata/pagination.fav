@@ -1,0 +1,24 @@
+-- runes/sap-odata/pagination.fav
+-- SAP OData ページネーション追跡ヘルパー（v101.3.0）
+-- use sap_odata.types は不要（SapConfig / ODataParams を使用しない）
+
+-- @odata.nextLink フィールドを JSON レスポンス文字列から抽出する
+-- フィールドが存在しない場合は "" を返す（ページ終端を示す）
+-- NOTE: ロードマップの Option<String> シグネチャから変更 —
+--       Json.get_string_opt / Json.parse_unsafe は未実装 VM primitive のため
+--       "" をセンチネル値として使用する。
+public fn odata_next_link(json: String) -> String {
+    match Json.parse(json) {
+        some(v) -> match Json.get_string(v, "@odata.nextLink") {
+            some(link) -> link
+            none -> ""
+        }
+        none -> ""
+    }
+}
+
+-- 次ページが存在するか確認する
+-- odata_next_link が "" でない場合に true を返す
+public fn odata_has_next_page(json: String) -> Bool {
+    String.length(odata_next_link(json)) > 0
+}

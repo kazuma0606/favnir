@@ -109,10 +109,10 @@ Favnir が生まれるまでに 2 つの試みがありました。
 
 ## 現在の状態
 
-**v100.0.0 — Favnir SAP Platform 1.0 宣言（2026-09-04）**
+**v102.0.0 — SAP HTTP Layer 1.0 宣言（2026-09-07）**
 
-- テスト数: **4,279 件**（0 failures）
-- `cargo install fav --version "100.0.0"`
+- テスト数: **4,325 件**（0 failures）
+- `cargo install fav --version "102.0.0"`
 
 バージョン履歴は [CHANGELOG.md](./CHANGELOG.md)、マイルストーン一覧は [MILESTONE.md](./MILESTONE.md) を参照。
 

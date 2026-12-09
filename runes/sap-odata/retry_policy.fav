@@ -1,0 +1,14 @@
+-- SAP OData リトライポリシー Rune（v107.1.0）
+-- RetryPolicy を宣言的に構築・実行する関数を提供する
+
+-- NOTE: v107.1.0 はスタブ実装。後続バージョンで `retry RetryPolicy { ... }` ブロック構文
+--       （ast.rs / parser.rs 拡張）と vm.rs のリトライ実行ループに昇格予定。
+public fn retry_policy_create(max_attempts: Int, base_delay_ms: Int) -> String {
+    "RetryPolicy(max=" ++ Int.to_string(max_attempts) ++ ", delay=" ++ Int.to_string(base_delay_ms) ++ "ms)"
+}
+
+-- NOTE: v107.1.0 はスタブ実装。後続バージョンで実際の指数バックオフ・ジッター付き
+--       リトライ実行に昇格予定。
+public fn retry_policy_run(policy: String, stage_name: String) -> Result<String, String> {
+    Result.ok("ran " ++ stage_name ++ " with " ++ policy)
+}

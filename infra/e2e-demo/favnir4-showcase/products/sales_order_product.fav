@@ -1,0 +1,7 @@
+-- v104.6.0: Sales Order Data Product 宣言
+
+data_product SalesOrderProduct {
+  owner:  "sap-team"
+  sla:    "99.9%"
+  source: "SAP S/4HANA"
+}

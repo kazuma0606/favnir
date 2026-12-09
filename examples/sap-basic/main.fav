@@ -1,0 +1,15 @@
+-- SAP Basic Example
+-- SAP S/4HANA から BusinessPartner を取得する最小構成パイプライン
+
+stage FetchPartners {
+  bind result <- ctx.sap.get("/A_BusinessPartner?$top=5")
+  Result.ok(result)
+}
+
+stage PrintPartners {
+  bind partners <- input
+  ctx.io.println(partners)
+  Result.ok(partners)
+}
+
+pipeline Main = FetchPartners |> PrintPartners

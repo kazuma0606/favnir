@@ -2683,7 +2683,9 @@ impl Checker {
                 | Item::EffectDef(..)
                 | Item::SchemaDef(..)
                 | Item::CepPatternDef(..)
-                | Item::ConstDef(..) => {} // v22.5.0/v35.5.0/v36.1.0/v42.1.0/v71.4.0: スタブ / pre-pass 済み
+                | Item::ConstDef(..)
+                | Item::ApiDecl(..)
+                | Item::DataProduct(..) => {} // v22.5.0/v35.5.0/v36.1.0/v42.1.0/v71.4.0/v102.1.0/v103.1.0: スタブ / pre-pass 済み
                 Item::InterfaceDecl(decl) => {
                     self.remember_global_symbol(
                         decl.name.clone(),
@@ -2729,6 +2731,8 @@ impl Checker {
             Item::SchemaDef(_) => {} // v36.1.0: 型チェックは v36.2 以降
             Item::CepPatternDef(cd) => self.check_cep_pattern_def(cd), // v42.3.0
             Item::ConstDef(_) => {} // v71.4.0: already handled in const pre-pass of register_item_signatures
+            Item::ApiDecl(_) => {}        // v102.1.0: no type-checking yet (parser-only)
+            Item::DataProduct(_) => {}    // v103.1.0: no type-checking yet (parser-only)
         }
     }
 
@@ -6947,6 +6951,31 @@ impl Checker {
                 Some(Type::Unit)
             }
             ("Http", "check_basic_auth") => Some(Type::Bool),
+            // Http with-headers primitives (v100.1.0 / v100.7.0)
+            ("Http", "get_with_headers")
+            | ("Http", "post_with_headers")
+            | ("Http", "patch_with_headers")
+            | ("Http", "delete_with_headers") => {
+                self.require_network_effect(span);
+                Some(Type::Result(
+                    Box::new(Type::String),
+                    Box::new(Type::String),
+                ))
+            }
+            // Http raw response primitives (v101.1.0)
+            // get_with_headers_raw: performs network I/O → !Http effect required
+            ("Http", "get_with_headers_raw") => {
+                self.require_network_effect(span);
+                Some(Type::Result(
+                    Box::new(Type::String),
+                    Box::new(Type::String),
+                ))
+            }
+            // get_response_header: local JSON parse only → no network effect required
+            ("Http", "get_response_header") => Some(Type::Result(
+                Box::new(Type::String),
+                Box::new(Type::String),
+            )),
 
             // Llm (v9.6.0) — require !Llm effect
             ("Llm", "complete_raw") => {
@@ -7342,6 +7371,22 @@ impl Checker {
             ("Json", "is_null") => Some(Type::Bool),
             ("Json", "keys") => Some(Type::Option(Box::new(Type::List(Box::new(Type::String))))),
             ("Json", "length") => Some(Type::Option(Box::new(Type::Int))),
+            ("Json", "get_array") => Some(Type::Result(
+                Box::new(Type::String),
+                Box::new(Type::String),
+            )),
+            ("Json", "get_int") => Some(Type::Result(
+                Box::new(Type::Int),
+                Box::new(Type::String),
+            )),
+            ("Json", "get_object") => Some(Type::Result(
+                Box::new(Type::String),
+                Box::new(Type::String),
+            )),
+            ("Json", "get_string_req") => Some(Type::Result(
+                Box::new(Type::String),
+                Box::new(Type::String),
+            )),
             ("Json", _) => Some(Type::Unknown),
 
             // Csv (v0.7.0)

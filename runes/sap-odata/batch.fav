@@ -78,3 +78,34 @@ public fn batch_with_partial<T>(
 ) -> Result<PartialSuccess<T>, String> {
     Result.err("not implemented")
 }
+
+-- バッチ GET リクエストオブジェクトを作成する（v105.1.0）
+-- path: OData パス（例: "/A_BusinessPartner?$top=10"）
+-- NOTE: v105.1.0 は文字列スタブ。後続バージョンで BatchGetRequest 型に昇格予定。
+public fn batch_get(path: String) -> String {
+    "GET " ++ path
+}
+
+-- 複数の GET リクエストを 1 HTTP 呼び出しで実行する（v105.1.0）
+-- sap_client: SAP 接続ベース URL
+-- requests: batch_get() で作成したリクエストのリスト
+-- NOTE: v105.1.0 は件数を返すスタブ。v105.3.0 Change Set 実装時に $batch HTTP 送信に昇格予定。
+public fn batch_execute(sap_client: String, requests: List<String>) -> Result<String, String> {
+    Result.ok("batch executed: " ++ Int.to_string(List.length(requests)) ++ " requests")
+}
+
+-- PATCH リクエスト文字列を生成する（Change Set 内での使用を想定）
+-- path: OData エンティティパス（例: "/A_BusinessPartner('1000001')"）
+-- payload: JSON 文字列（更新フィールドのみ）
+-- NOTE: v105.3.0 はスタブ実装。後続バージョンで実 HTTP PATCH ボディに昇格予定。
+public fn batch_patch(path: String, payload: String) -> String {
+    "PATCH " ++ path
+}
+
+-- 複数の write 操作をアトミックに実行する Change Set
+-- sap_client: SAP 接続ベース URL
+-- requests: Change Set に含める操作リスト（batch_patch 等の文字列）
+-- NOTE: v105.3.0 はスタブ実装。後続バージョンで $batch Change Set HTTP 送信に昇格予定。
+public fn batch_change_set(sap_client: String, requests: List<String>) -> Result<String, String> {
+    Result.ok("change_set: " ++ Int.to_string(List.length(requests)) ++ " operations")
+}

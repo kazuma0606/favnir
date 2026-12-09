@@ -4420,6 +4420,177 @@ impl VM {
                     .map(|v| VMValue::Variant("some".into(), Some(Box::new(v))))
                     .unwrap_or(VMValue::Variant("none".into(), None)))
             }
+            // ── Json.get_array(json_option, key) -> Result<String, String> ──────
+            // First arg is Variant("some", json_value) as returned by Json.parse at VM level
+            "Json.get_array" => {
+                if args.len() != 2 {
+                    return Err(self.error(artifact, "Json.get_array requires 2 arguments"));
+                }
+                let mut it = args.into_iter();
+                let json_opt = it.next().expect("json_opt");
+                let key = it.next().expect("key");
+                let k = match key {
+                    VMValue::Str(s) => s,
+                    _ => return Ok(err_vm(VMValue::Str("Json.get_array: key must be a String".into()))),
+                };
+                let inner = match json_opt {
+                    VMValue::Variant(tag, Some(inner)) if tag == "some" => *inner,
+                    _ => return Ok(err_vm(VMValue::Str("Json.get_array: json is none".into()))),
+                };
+                match inner {
+                    VMValue::Variant(tag, Some(payload)) if tag == "json_object" => {
+                        match *payload {
+                            VMValue::Record(map) => {
+                                match map.get(&k) {
+                                    Some(VMValue::Variant(atag, Some(arr_payload))) if atag == "json_array" => {
+                                        match vm_json_to_serde(&VMValue::Variant("json_array".into(), Some(arr_payload.clone()))) {
+                                            Some(serde_val) => {
+                                                match serde_json::to_string(&serde_val) {
+                                                    Ok(s) => Ok(ok_vm(VMValue::Str(s))),
+                                                    Err(e) => Ok(err_vm(VMValue::Str(format!("Json.get_array: serialize error: {e}")))),
+                                                }
+                                            }
+                                            None => Ok(err_vm(VMValue::Str(format!("Json.get_array: failed to convert array for key '{k}'")))),
+                                        }
+                                    }
+                                    Some(_) => Ok(err_vm(VMValue::Str(format!("Json.get_array: field '{k}' is not an array")))),
+                                    None => Ok(err_vm(VMValue::Str(format!("Json.get_array: key '{k}' not found")))),
+                                }
+                            }
+                            _ => Ok(err_vm(VMValue::Str("Json.get_array: json_object payload is not a Record".into()))),
+                        }
+                    }
+                    _ => Ok(err_vm(VMValue::Str("Json.get_array: argument is not a json_object".into()))),
+                }
+            }
+            // ── Json.get_int(json_option, key) -> Result<Int, String> ────────────
+            // First arg is Variant("some", json_value) as returned by Json.parse at VM level
+            "Json.get_int" => {
+                if args.len() != 2 {
+                    return Err(self.error(artifact, "Json.get_int requires 2 arguments"));
+                }
+                let mut it = args.into_iter();
+                let json_opt = it.next().expect("json_opt");
+                let key = it.next().expect("key");
+                let k = match key {
+                    VMValue::Str(s) => s,
+                    _ => return Ok(err_vm(VMValue::Str("Json.get_int: key must be a String".into()))),
+                };
+                let inner = match json_opt {
+                    VMValue::Variant(tag, Some(inner)) if tag == "some" => *inner,
+                    _ => return Ok(err_vm(VMValue::Str("Json.get_int: json is none".into()))),
+                };
+                match inner {
+                    VMValue::Variant(tag, Some(payload)) if tag == "json_object" => {
+                        match *payload {
+                            VMValue::Record(map) => {
+                                match map.get(&k) {
+                                    Some(VMValue::Variant(vtag, Some(vp))) if vtag == "json_int" => {
+                                        match vp.as_ref() {
+                                            VMValue::Int(i) => Ok(ok_vm(VMValue::Int(*i))),
+                                            _ => Ok(err_vm(VMValue::Str(format!("Json.get_int: json_int payload is not Int for key '{k}'")))),
+                                        }
+                                    }
+                                    Some(VMValue::Variant(vtag, Some(vp))) if vtag == "json_float" => {
+                                        match vp.as_ref() {
+                                            VMValue::Float(f) if f.is_finite() => Ok(ok_vm(VMValue::Int(*f as i64))),
+                                            VMValue::Float(_) => Ok(err_vm(VMValue::Str(format!("Json.get_int: key '{k}' value is not a finite number")))),
+                                            _ => Ok(err_vm(VMValue::Str(format!("Json.get_int: json_float payload is not Float for key '{k}'")))),
+                                        }
+                                    }
+                                    Some(_) => Ok(err_vm(VMValue::Str(format!("Json.get_int: field '{k}' is not an integer")))),
+                                    None => Ok(err_vm(VMValue::Str(format!("Json.get_int: key '{k}' not found")))),
+                                }
+                            }
+                            _ => Ok(err_vm(VMValue::Str("Json.get_int: json_object payload is not a Record".into()))),
+                        }
+                    }
+                    _ => Ok(err_vm(VMValue::Str("Json.get_int: argument is not a json_object".into()))),
+                }
+            }
+            // ── Json.get_object(json_option, key) -> Result<String, String> ─────
+            // Extracts a nested json_object field and serializes it to a JSON string.
+            // First arg is Variant("some", json_value) as returned by Json.parse at VM level
+            "Json.get_object" => {
+                if args.len() != 2 {
+                    return Err(self.error(artifact, "Json.get_object requires 2 arguments"));
+                }
+                let mut it = args.into_iter();
+                let json_opt = it.next().expect("json_opt");
+                let key = it.next().expect("key");
+                let k = match key {
+                    VMValue::Str(s) => s,
+                    _ => return Ok(err_vm(VMValue::Str("Json.get_object: key must be a String".into()))),
+                };
+                let inner = match json_opt {
+                    VMValue::Variant(tag, Some(inner)) if tag == "some" => *inner,
+                    _ => return Ok(err_vm(VMValue::Str("Json.get_object: json is none".into()))),
+                };
+                match inner {
+                    VMValue::Variant(tag, Some(payload)) if tag == "json_object" => {
+                        match *payload {
+                            VMValue::Record(map) => {
+                                match map.get(&k) {
+                                    Some(val @ VMValue::Variant(vtag, _)) if vtag == "json_object" => {
+                                        match vm_json_to_serde(val) {
+                                            Some(serde_val) => {
+                                                match serde_json::to_string(&serde_val) {
+                                                    Ok(s) => Ok(ok_vm(VMValue::Str(s))),
+                                                    Err(e) => Ok(err_vm(VMValue::Str(format!("Json.get_object: serialize error: {e}")))),
+                                                }
+                                            }
+                                            None => Ok(err_vm(VMValue::Str(format!("Json.get_object: failed to convert object for key '{k}'")))),
+                                        }
+                                    }
+                                    Some(_) => Ok(err_vm(VMValue::Str(format!("Json.get_object: field '{k}' is not an object")))),
+                                    None => Ok(err_vm(VMValue::Str(format!("Json.get_object: key '{k}' not found")))),
+                                }
+                            }
+                            _ => Ok(err_vm(VMValue::Str("Json.get_object: json_object payload is not a Record".into()))),
+                        }
+                    }
+                    _ => Ok(err_vm(VMValue::Str("Json.get_object: argument is not a json_object".into()))),
+                }
+            }
+            // ── Json.get_string_req(json_option, key) -> Result<String, String> ─
+            // Result-returning variant of Json.get_string (which returns Option).
+            // First arg is Variant("some", json_value) as returned by Json.parse at VM level
+            "Json.get_string_req" => {
+                if args.len() != 2 {
+                    return Err(self.error(artifact, "Json.get_string_req requires 2 arguments"));
+                }
+                let mut it = args.into_iter();
+                let json_opt = it.next().expect("json_opt");
+                let key = it.next().expect("key");
+                let k = match key {
+                    VMValue::Str(s) => s,
+                    _ => return Ok(err_vm(VMValue::Str("Json.get_string_req: key must be a String".into()))),
+                };
+                let inner = match json_opt {
+                    VMValue::Variant(tag, Some(inner)) if tag == "some" => *inner,
+                    _ => return Ok(err_vm(VMValue::Str("Json.get_string_req: json is none".into()))),
+                };
+                match inner {
+                    VMValue::Variant(tag, Some(payload)) if tag == "json_object" => {
+                        match *payload {
+                            VMValue::Record(map) => {
+                                match map.get(&k) {
+                                    Some(VMValue::Variant(vtag, Some(vp))) if vtag == "json_string" => {
+                                        match vp.as_ref() {
+                                            VMValue::Str(s) => Ok(ok_vm(VMValue::Str(s.clone()))),
+                                            _ => Ok(err_vm(VMValue::Str(format!("Json.get_string_req: json_string payload is not Str for key '{k}'")))),
+                                        }
+                                    }
+                                    Some(_) => Ok(err_vm(VMValue::Str(format!("Json.get_string_req: field '{k}' is not a string")))),
+                                    None => Ok(err_vm(VMValue::Str(format!("Json.get_string_req: key '{k}' not found")))),
+                                }
+                            }
+                            _ => Ok(err_vm(VMValue::Str("Json.get_string_req: json_object payload is not a Record".into()))),
+                        }
+                    }
+                    _ => Ok(err_vm(VMValue::Str("Json.get_string_req: argument is not a json_object".into()))),
+                }
+            }
             "Map.map_values" => {
                 if args.len() != 2 {
                     return Err(self.error(artifact, "Map.map_values requires 2 arguments"));
@@ -14863,6 +15034,284 @@ fn vm_call_builtin(
                     } else {
                         ""
                     };
+                    Ok(err_vm(VMValue::Str(format!("{}{}", prefix, msg))))
+                }
+            }
+        }
+        "Http.get_with_headers_raw" => {
+            if args.len() != 2 {
+                return Err("Http.get_with_headers_raw requires 2 arguments".to_string());
+            }
+            let mut it = args.into_iter();
+            let url = vm_string(it.next().unwrap(), "Http.get_with_headers_raw url")?;
+            let header_list = match it.next().unwrap() {
+                VMValue::List(fl) => fl,
+                other => {
+                    return Err(format!(
+                        "Http.get_with_headers_raw expects List<(String,String)> headers, got {}",
+                        vmvalue_type_name(&other)
+                    ));
+                }
+            };
+            let mut req = ureq::get(&url);
+            for item in header_list.iter() {
+                match item {
+                    VMValue::Record(rec) => {
+                        let k = match rec.get("_0") {
+                            Some(VMValue::Str(s)) => s.clone(),
+                            _ => return Err("Http.get_with_headers_raw: header key must be String".to_string()),
+                        };
+                        let v = match rec.get("_1") {
+                            Some(VMValue::Str(s)) => s.clone(),
+                            _ => return Err("Http.get_with_headers_raw: header value must be String".to_string()),
+                        };
+                        req = req.set(&k, &v);
+                    }
+                    other => {
+                        return Err(format!(
+                            "Http.get_with_headers_raw: each header must be (String,String) tuple, got {}",
+                            vmvalue_type_name(other)
+                        ));
+                    }
+                }
+            }
+            fn build_raw_json(status: u16, resp: ureq::Response) -> Result<String, String> {
+                let mut headers_map = serde_json::Map::new();
+                for name in resp.headers_names() {
+                    if let Some(val) = resp.header(&name) {
+                        headers_map.insert(name.clone(), serde_json::Value::String(val.to_string()));
+                    }
+                }
+                let body = resp
+                    .into_string()
+                    .map_err(|e| format!("Http.get_with_headers_raw read error: {}", e))?;
+                let json_obj = serde_json::json!({
+                    "status": i64::from(status),
+                    "headers": serde_json::Value::Object(headers_map),
+                    "body": body
+                });
+                serde_json::to_string(&json_obj)
+                    .map_err(|e| format!("Http.get_with_headers_raw serialize error: {}", e))
+            }
+            match req.call() {
+                Ok(resp) => {
+                    let status = resp.status();
+                    match build_raw_json(status, resp) {
+                        Ok(s) => Ok(ok_vm(VMValue::Str(s))),
+                        Err(e) => Ok(err_vm(VMValue::Str(e))),
+                    }
+                }
+                Err(ureq::Error::Status(status, resp)) => {
+                    match build_raw_json(status, resp) {
+                        Ok(s) => Ok(ok_vm(VMValue::Str(s))),
+                        Err(e) => Ok(err_vm(VMValue::Str(e))),
+                    }
+                }
+                Err(ureq::Error::Transport(err)) => {
+                    let msg = err.to_string();
+                    let prefix = if msg.to_ascii_lowercase().contains("timed out") {
+                        "timeout: "
+                    } else {
+                        ""
+                    };
+                    Ok(err_vm(VMValue::Str(format!("{}{}", prefix, msg))))
+                }
+            }
+        }
+        "Http.get_response_header" => {
+            if args.len() != 2 {
+                return Err("Http.get_response_header requires 2 arguments".to_string());
+            }
+            let mut it = args.into_iter();
+            let raw_resp = vm_string(it.next().unwrap(), "Http.get_response_header raw_resp")?;
+            let key = vm_string(it.next().unwrap(), "Http.get_response_header key")?;
+            let parsed: serde_json::Value = match serde_json::from_str(&raw_resp) {
+                Ok(v) => v,
+                Err(e) => {
+                    return Ok(err_vm(VMValue::Str(format!("invalid raw response: {}", e))));
+                }
+            };
+            let headers = match parsed.get("headers") {
+                Some(serde_json::Value::Object(m)) => m,
+                _ => {
+                    return Ok(err_vm(VMValue::Str(
+                        "invalid raw response: missing headers object".to_string(),
+                    )));
+                }
+            };
+            let key_lower = key.to_ascii_lowercase();
+            for (k, v) in headers {
+                if k.to_ascii_lowercase() == key_lower {
+                    if let serde_json::Value::String(s) = v {
+                        return Ok(ok_vm(VMValue::Str(s.clone())));
+                    }
+                }
+            }
+            Ok(err_vm(VMValue::Str(format!("header not found: {}", key))))
+        }
+        "Http.post_with_headers" => {
+            if args.len() != 3 {
+                return Err("Http.post_with_headers requires 3 arguments".to_string());
+            }
+            let mut it = args.into_iter();
+            let url = vm_string(it.next().unwrap(), "Http.post_with_headers url")?;
+            let body = vm_string(it.next().unwrap(), "Http.post_with_headers body")?;
+            let header_list = match it.next().unwrap() {
+                VMValue::List(fl) => fl,
+                other => {
+                    return Err(format!(
+                        "Http.post_with_headers expects List<(String,String)> headers, got {}",
+                        vmvalue_type_name(&other)
+                    ));
+                }
+            };
+            let mut req = ureq::post(&url);
+            for item in header_list.iter() {
+                match item {
+                    VMValue::Record(rec) => {
+                        let k = match rec.get("_0") {
+                            Some(VMValue::Str(s)) => s.clone(),
+                            _ => return Err("Http.post_with_headers: header key must be String".to_string()),
+                        };
+                        let v = match rec.get("_1") {
+                            Some(VMValue::Str(s)) => s.clone(),
+                            _ => return Err("Http.post_with_headers: header value must be String".to_string()),
+                        };
+                        req = req.set(&k, &v);
+                    }
+                    other => {
+                        return Err(format!(
+                            "Http.post_with_headers: each header must be (String,String) tuple, got {}",
+                            vmvalue_type_name(other)
+                        ));
+                    }
+                }
+            }
+            match req.send_string(&body) {
+                Ok(resp) => {
+                    let resp_body = resp
+                        .into_string()
+                        .map_err(|e| format!("Http.post_with_headers read error: {}", e))?;
+                    Ok(ok_vm(VMValue::Str(resp_body)))
+                }
+                Err(ureq::Error::Status(status, resp)) => {
+                    let resp_body = resp.into_string().unwrap_or_default();
+                    Ok(err_vm(VMValue::Str(format!("HTTP {}: {}", status, resp_body))))
+                }
+                Err(ureq::Error::Transport(err)) => {
+                    let msg = err.to_string();
+                    let prefix = if msg.to_ascii_lowercase().contains("timed out") { "timeout: " } else { "" };
+                    Ok(err_vm(VMValue::Str(format!("{}{}", prefix, msg))))
+                }
+            }
+        }
+        "Http.patch_with_headers" => {
+            if args.len() != 3 {
+                return Err("Http.patch_with_headers requires 3 arguments".to_string());
+            }
+            let mut it = args.into_iter();
+            let url = vm_string(it.next().unwrap(), "Http.patch_with_headers url")?;
+            let body = vm_string(it.next().unwrap(), "Http.patch_with_headers body")?;
+            let header_list = match it.next().unwrap() {
+                VMValue::List(fl) => fl,
+                other => {
+                    return Err(format!(
+                        "Http.patch_with_headers expects List<(String,String)> headers, got {}",
+                        vmvalue_type_name(&other)
+                    ));
+                }
+            };
+            let mut req = ureq::request("PATCH", &url);
+            for item in header_list.iter() {
+                match item {
+                    VMValue::Record(rec) => {
+                        let k = match rec.get("_0") {
+                            Some(VMValue::Str(s)) => s.clone(),
+                            _ => return Err("Http.patch_with_headers: header key must be String".to_string()),
+                        };
+                        let v = match rec.get("_1") {
+                            Some(VMValue::Str(s)) => s.clone(),
+                            _ => return Err("Http.patch_with_headers: header value must be String".to_string()),
+                        };
+                        req = req.set(&k, &v);
+                    }
+                    other => {
+                        return Err(format!(
+                            "Http.patch_with_headers: each header must be (String,String) tuple, got {}",
+                            vmvalue_type_name(other)
+                        ));
+                    }
+                }
+            }
+            match req.send_string(&body) {
+                Ok(resp) => {
+                    let resp_body = resp
+                        .into_string()
+                        .map_err(|e| format!("Http.patch_with_headers read error: {}", e))?;
+                    Ok(ok_vm(VMValue::Str(resp_body)))
+                }
+                Err(ureq::Error::Status(status, resp)) => {
+                    let resp_body = resp.into_string().unwrap_or_default();
+                    Ok(err_vm(VMValue::Str(format!("HTTP {}: {}", status, resp_body))))
+                }
+                Err(ureq::Error::Transport(err)) => {
+                    let msg = err.to_string();
+                    let prefix = if msg.to_ascii_lowercase().contains("timed out") { "timeout: " } else { "" };
+                    Ok(err_vm(VMValue::Str(format!("{}{}", prefix, msg))))
+                }
+            }
+        }
+        "Http.delete_with_headers" => {
+            if args.len() != 2 {
+                return Err("Http.delete_with_headers requires 2 arguments".to_string());
+            }
+            let mut it = args.into_iter();
+            let url = vm_string(it.next().unwrap(), "Http.delete_with_headers url")?;
+            let header_list = match it.next().unwrap() {
+                VMValue::List(fl) => fl,
+                other => {
+                    return Err(format!(
+                        "Http.delete_with_headers expects List<(String,String)> headers, got {}",
+                        vmvalue_type_name(&other)
+                    ));
+                }
+            };
+            let mut req = ureq::delete(&url);
+            for item in header_list.iter() {
+                match item {
+                    VMValue::Record(rec) => {
+                        let k = match rec.get("_0") {
+                            Some(VMValue::Str(s)) => s.clone(),
+                            _ => return Err("Http.delete_with_headers: header key must be String".to_string()),
+                        };
+                        let v = match rec.get("_1") {
+                            Some(VMValue::Str(s)) => s.clone(),
+                            _ => return Err("Http.delete_with_headers: header value must be String".to_string()),
+                        };
+                        req = req.set(&k, &v);
+                    }
+                    other => {
+                        return Err(format!(
+                            "Http.delete_with_headers: each header must be (String,String) tuple, got {}",
+                            vmvalue_type_name(other)
+                        ));
+                    }
+                }
+            }
+            match req.call() {
+                Ok(resp) => {
+                    let resp_body = resp
+                        .into_string()
+                        .map_err(|e| format!("Http.delete_with_headers read error: {}", e))?;
+                    Ok(ok_vm(VMValue::Str(resp_body)))
+                }
+                Err(ureq::Error::Status(status, resp)) => {
+                    let resp_body = resp.into_string().unwrap_or_default();
+                    Ok(err_vm(VMValue::Str(format!("HTTP {}: {}", status, resp_body))))
+                }
+                Err(ureq::Error::Transport(err)) => {
+                    let msg = err.to_string();
+                    let prefix = if msg.to_ascii_lowercase().contains("timed out") { "timeout: " } else { "" };
                     Ok(err_vm(VMValue::Str(format!("{}{}", prefix, msg))))
                 }
             }

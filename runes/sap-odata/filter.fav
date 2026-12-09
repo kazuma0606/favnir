@@ -1,0 +1,12 @@
+-- SAP OData 型安全フィルター Rune（v106.1.0）
+-- OData $filter クエリの型安全な構築・検証関数を提供する
+
+-- NOTE: v106.1.0 はスタブ実装。後続バージョンで checker.rs と連携した型チェックに昇格予定。
+public fn filter_typed(field: String, op: String, value: String) -> String {
+    field ++ " " ++ op ++ " " ++ value
+}
+
+-- NOTE: v106.1.0 はスタブ実装。後続バージョンで AST 解析に基づく実バリデーションに昇格予定。
+public fn filter_compile(expr: String) -> Result<String, String> {
+    Result.ok("$filter=" ++ expr)
+}

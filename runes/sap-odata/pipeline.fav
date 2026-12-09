@@ -1,0 +1,12 @@
+-- SAP OData パイプライン演算子 Rune（v106.4.0）
+-- fold / window パイプライン集計演算子を提供する
+
+-- NOTE: v106.4.0 はスタブ実装。後続バージョンで vm.rs に List.fold opcode を追加する実装に昇格予定。
+public fn pipeline_fold(items: String, initial: String) -> String {
+    "fold(" ++ items ++ ", init=" ++ initial ++ ")"
+}
+
+-- NOTE: v106.4.0 はスタブ実装。後続バージョンで vm.rs に List.window opcode を追加する実装に昇格予定。
+public fn pipeline_window(items: String, size: Int) -> String {
+    "window(" ++ items ++ ", size=" ++ Int.to_string(size) ++ ")"
+}

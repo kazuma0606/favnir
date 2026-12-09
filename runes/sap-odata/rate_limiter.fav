@@ -1,0 +1,14 @@
+-- SAP OData レート制限 Rune（v107.5.0）
+-- トークンバケット方式で SAP API コール数を流量制御する
+
+-- NOTE: v107.5.0 はスタブ実装。後続バージョンでトークンバケットアルゴリズム（vm.rs）と
+--       `requests_per_minute` による実際の待機制御に昇格予定。
+public fn rate_limiter_create(requests_per_minute: Int) -> String {
+    "RateLimiter(rpm=" ++ Int.to_string(requests_per_minute) ++ ")"
+}
+
+-- レート制限を適用してステージを呼び出す（スタブ）
+-- NOTE: v107.5.0 はスタブ実装。後続バージョンで実際のレート制限適用・待機処理に昇格予定。
+public fn rate_limiter_call(limiter: String, stage_name: String) -> String {
+    "called " ++ stage_name ++ " via " ++ limiter
+}

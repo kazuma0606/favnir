@@ -1,0 +1,17 @@
+-- SAP OData メトリクス収集 Rune（v105.8.0）
+-- API コール数・レイテンシ・エラー率のメトリクス収集を提供する
+
+-- SAP OData パスへの GET リクエストをメトリクス付きで実行する
+-- path: OData エンティティパス（例: "/A_BusinessPartner?$top=10"）
+-- label: メトリクス収集ラベル（例: "bp_fetch"）
+-- NOTE: v105.8.0 はスタブ実装。後続バージョンで ctx.sap を受け取り実際のメトリクスを収集する実装に昇格予定。
+public fn metrics_tracked(path: String, label: String) -> Result<String, String> {
+    Result.ok("metrics_tracked: " ++ path ++ " (label=" ++ label ++ ")")
+}
+
+-- ラベル単位のメトリクスサマリーを返す（コール数・平均レイテンシ・エラー数）
+-- label: メトリクス収集ラベル（例: "bp_fetch"）
+-- NOTE: v105.8.0 はスタブ実装。後続バージョンで実際の集計データを返す実装に昇格予定。戻り型も SummaryRecord 等の構造型に変更予定（破壊的変更の可能性あり）。
+public fn metrics_observe_summary(label: String) -> String {
+    "observe_summary: " ++ label ++ " calls=0 avg=0ms errors=0"
+}

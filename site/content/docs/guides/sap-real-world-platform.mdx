@@ -1,0 +1,247 @@
+---
+title: SAP Real-World Platform ガイド
+description: Favnir を使った SAP S/4HANA 連携の完全ガイド（v101〜v104）
+---
+
+## はじめに
+
+このガイドでは、Favnir を使った SAP S/4HANA との連携パイプラインを
+エンド・ツー・エンドで構築する手順を説明します。
+
+**対象読者**: SAP S/4HANA を利用するデータエンジニア
+
+**前提条件**:
+- Favnir v104.0.0 以上
+- SAP S/4HANA（または mock サーバー）へのアクセス
+- Docker（E2E デモ実行時）
+
+まず `fav doctor --sap` で接続設定を確認してください:
+
+```bash
+fav doctor --sap
+```
+
+9 項目のチェックが実行され、接続・認証・設定の問題を一括診断できます。
+
+---
+
+## E2E セットアップ
+
+### 1. SAP mock サーバーの起動
+
+Docker Compose で SAP mock サーバーを起動します:
+
+```bash
+cd infra/e2e-demo/favnir4-showcase
+docker-compose up sap-mock
+```
+
+`http://localhost:3000/odata/v4/BusinessPartner` にアクセスして mock データが返ることを確認してください。
+
+### 2. パイプラインの実行
+
+```bash
+fav run pipeline.fav
+```
+
+`pipeline.fav` に SAP からのデータ取得・変換ロジックを記述します:
+
+```favnir
+stage FetchBusinessPartners {
+  bind result <- ctx.sap.get("/A_BusinessPartner?$top=10")
+  Result.ok(result)
+}
+```
+
+### 3. REST API サーバーの起動
+
+```bash
+fav serve api.fav --port 8080
+```
+
+`api.fav` で REST API を宣言します:
+
+```favnir
+api SapShowcaseApi {
+  GET /business-partners -> List[BusinessPartner]
+  GET /sales-orders      -> List[SalesOrder]
+}
+```
+
+---
+
+## HTTP クライアント設定
+
+### CSRF トークン取得
+
+SAP S/4HANA は書き込み系 API に CSRF トークンを要求します。
+`runes/sap-odata/csrf.fav` を import して使用します:
+
+```favnir
+import rune "sap-odata/csrf"
+
+stage CreateOrder {
+  bind token <- csrf.fetch_token(ctx.sap)
+  bind result <- ctx.sap.post_with_csrf("/A_SalesOrder", token, payload)
+  Result.ok(result)
+}
+```
+
+### OAuth2 Bearer 認証
+
+SAP BTP（Business Technology Platform）では OAuth2 Bearer 認証を使用します。
+`runes/sap-odata/btp_auth.fav` を import します:
+
+```favnir
+import rune "sap-odata/btp_auth"
+
+stage AuthenticatedFetch {
+  bind token <- btp_auth.fetch_token(ctx)
+  bind result <- ctx.sap.get_with_bearer("/A_BusinessPartner", token)
+  Result.ok(result)
+}
+```
+
+`fav.toml` に BTP 設定を追加します:
+
+```toml
+[sap]
+base_url = "https://your-sap.example.com"
+auth     = "bearer"
+
+[sap.btp]
+token_url     = "https://your-btp.authentication.example.com/oauth/token"
+client_id     = "${BTP_CLIENT_ID}"
+client_secret = "${BTP_CLIENT_SECRET}"
+```
+
+### ページネーション
+
+大量データの取得には `runes/sap-odata/pagination.fav` を使用します:
+
+```favnir
+import rune "sap-odata/pagination"
+
+stage FetchAllPartners {
+  bind all_rows <- pagination.fetch_all(ctx.sap, "/A_BusinessPartner", page_size: 100)
+  Result.ok(all_rows)
+}
+```
+
+---
+
+## REST API 公開
+
+### `api` キーワードによる宣言
+
+Favnir の `api` キーワードで REST API エンドポイントを宣言します:
+
+```favnir
+api BusinessPartnerApi {
+  GET  /business-partners      -> List[BusinessPartner]
+  GET  /business-partners/{id} -> BusinessPartner
+  POST /business-partners      -> BusinessPartner
+}
+```
+
+### ローカル起動（`fav serve`）
+
+```bash
+fav serve api.fav --port 8080
+```
+
+Bearer 認証を有効にする場合:
+
+```bash
+fav serve api.fav --port 8080 --token "${API_TOKEN}"
+```
+
+### Lambda ハンドラへのデプロイ
+
+```bash
+fav build --target lambda-api api.fav --out lambda-handler/
+```
+
+生成された Lambda ハンドラを AWS にデプロイします:
+
+```bash
+cd infra/lambda
+terraform apply
+```
+
+---
+
+## Data Product 管理
+
+### `data_product` キーワードによる宣言
+
+```favnir
+data_product BusinessPartnerProduct {
+  owner:  "sap-team"
+  sla:    "99.95%"
+  source: "SAP S/4HANA"
+}
+```
+
+### `fav catalog` でカタログ登録
+
+```bash
+fav catalog push products/business_partner_product.fav
+```
+
+カタログを検索する:
+
+```bash
+fav catalog search --owner "sap-team"
+```
+
+### `fav mesh validate` で SLA チェック
+
+```bash
+fav mesh validate
+```
+
+`data_product` に設定した SLA（`"99.95%"`）と実際の可用性を照合します。
+SLA 違反がある場合は警告が表示されます。
+
+---
+
+## トラブルシューティング
+
+### `fav doctor --sap` で一括診断
+
+```bash
+fav doctor --sap
+```
+
+以下の 9 項目を自動チェックします:
+
+1. `fav.toml` の SAP 設定存在確認
+2. `SAP_BASE_URL` 環境変数設定
+3. `SAP_USER` / `SAP_PASS` 環境変数設定
+4. ネットワーク疎通（ping）
+5. OData サービス応答（HTTP 200）
+6. 認証（401 でないこと）
+7. mock DB ファイル存在確認
+8. Rune ファイル存在確認（`sap_odata.fav`）
+9. Docker Compose 定義確認
+
+### `fav sap ping` で疎通確認
+
+```bash
+fav sap ping
+```
+
+`fav.toml` に設定した `base_url` への接続テストを実行します。
+
+### エラーコード診断
+
+| コード | HTTP | 意味 | 対処 |
+|--------|------|------|------|
+| E0430  | 401  | 認証エラー | `SAP_USER` / `SAP_PASS` を確認 |
+| E0431  | 403  | 権限エラー | SAP 認可オブジェクト（S_SERVICE）を確認 |
+| E0432  | 404  | リソース未検出 | エンティティセット名・URL を確認 |
+| E0433  | 503  | サービス利用不可 | SAP サービス起動状態を確認 |
+| E0439  | その他 | 汎用 SAP エラー | SAP エラーコードと message を確認 |
+
+エラーが発生した場合は `fav doctor --sap` で詳細を確認してください。

@@ -1,0 +1,15 @@
+-- SAP OData 接続プーリング Rune（v107.4.0）
+-- 同時 SAP API コール数を制限するコネクションプールを提供する
+
+-- NOTE: v107.4.0 はスタブ実装。後続バージョンで `fav.toml` の `[sap.pool]` セクション解析と
+--       vm.rs のコネクション管理（同時接続数制限・idle タイムアウト）に昇格予定。
+--       本実装では第1引数に `ctx.sap` を追加予定（`pool.acquire(ctx.sap, max_connections: 10)` 形式）。
+public fn pool_acquire(max_connections: Int) -> String {
+    "Connection(pool_size=" ++ Int.to_string(max_connections) ++ ")"
+}
+
+-- ConnectionPool に接続を返却する（スタブ）
+-- NOTE: v107.4.0 はスタブ実装。後続バージョンで実際のコネクション返却処理に昇格予定。
+public fn pool_release(conn: String) -> String {
+    "released: " ++ conn
+}

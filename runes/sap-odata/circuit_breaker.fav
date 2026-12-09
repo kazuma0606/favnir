@@ -1,0 +1,14 @@
+-- SAP OData サーキットブレーカー Rune（v107.2.0）
+-- CircuitBreaker を宣言的に構築・呼び出す関数を提供する
+
+-- NOTE: v107.2.0 はスタブ実装。後続バージョンで `circuit_breaker CircuitBreaker { ... }` ブロック構文
+--       （ast.rs / parser.rs 拡張）と vm.rs の Open/Half-Open/Closed 状態管理に昇格予定。
+public fn circuit_breaker_create(failure_threshold: Int, recovery_timeout_sec: Int) -> String {
+    "CircuitBreaker(threshold=" ++ Int.to_string(failure_threshold) ++ ", timeout=" ++ Int.to_string(recovery_timeout_sec) ++ "s)"
+}
+
+-- NOTE: v107.2.0 はスタブ実装。後続バージョンで遮断中に即座に
+--       Result.err("circuit open") を返す実装に昇格予定。
+public fn circuit_breaker_call(breaker: String, stage_name: String) -> Result<String, String> {
+    Result.ok("called " ++ stage_name ++ " via " ++ breaker)
+}

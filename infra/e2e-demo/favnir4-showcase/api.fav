@@ -1,0 +1,6 @@
+-- v104.6.0: SAP Real-World Platform showcase REST API
+
+api SapShowcaseApi {
+  GET /business-partners -> List[BusinessPartner]
+  GET /sales-orders      -> List[SalesOrder]
+}

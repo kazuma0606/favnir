@@ -251,6 +251,8 @@ impl Formatter {
             Item::SchemaDef(sd) => format!("schema {} {{ ... }}", sd.name), // v36.1.0: fmt スタブ
             Item::CepPatternDef(cd) => format!("cep pattern {} {{ ... }}", cd.name), // v42.1.0: fmt スタブ
             Item::ConstDef(cd) => format!("const {}: {} = {}", cd.name, self.type_expr(&cd.ty), self.expr(&cd.value)), // v71.4.0
+            Item::ApiDecl(ad) => format!("api {} {{ ... }}", ad.name), // v102.1.0: fmt スタブ
+            Item::DataProduct(dp) => format!("data_product {} {{ ... }}", dp.name), // v103.1.0: fmt スタブ
         }
     }
 

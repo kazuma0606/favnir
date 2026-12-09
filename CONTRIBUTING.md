@@ -384,3 +384,46 @@ public fn <entity_name>s(cfg: SapConfig, filter: <EntityName>Filter) -> Result<L
 ```
 
 詳細は `site/content/docs/runes/sap-odata.mdx` を参照。
+
+---
+
+## SAP 統合への貢献
+
+SAP S/4HANA 連携機能への貢献には、mock 環境を使ったローカルテストを推奨します。
+
+### mock 環境のセットアップ
+
+SAP S/4HANA mock サーバーを Docker で起動します:
+
+```bash
+cd infra/e2e-demo/sap-odata
+docker-compose up sap-mock
+```
+
+`http://localhost:3000/odata/v4/BusinessPartner` にアクセスして mock データが返ることを確認してください。
+
+### 関連 Rune ファイル
+
+| ファイル | 役割 |
+|----------|------|
+| `runes/sap-odata/sap_odata.fav` | メイン SAP OData クライアント |
+| `runes/sap-odata/csrf.fav` | CSRF トークン取得 |
+| `runes/sap-odata/btp_auth.fav` | OAuth2 Bearer 認証（SAP BTP 用） |
+| `runes/sap-odata/pagination.fav` | ページネーション |
+| `runes/sap-odata/parser.fav` | OData レスポンスパーサー |
+
+### テスト実行
+
+```bash
+# SAP 関連テストのみ実行
+cd fav
+cargo test sap -- --test-threads=1
+
+# 全テスト実行
+cargo test -- --test-threads=1
+```
+
+### SAP 関連バグの報告
+
+バグを報告する際は `.github/ISSUE_TEMPLATE/sap-bug-report.md` テンプレートを使用し、
+`fav doctor --sap` の出力を必ず添付してください。

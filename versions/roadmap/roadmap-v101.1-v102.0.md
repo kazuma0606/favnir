@@ -9,9 +9,9 @@ Status: 未着手
 
 ## 前提
 
-- 直前完了: v101.0.0「SAP E2E Foundation 1.0 宣言」（tests = 4,301）
+- 直前完了: v101.0.0「SAP E2E Foundation 1.0 宣言」（tests = 4,303）
 - 本スプリントは SAP Real-World Platform Era の第 2 スプリント
-- 目標: v102.0.0「SAP HTTP Layer 1.0 宣言」（tests = 4,323）
+- 目標: v102.0.0「SAP HTTP Layer 1.0 宣言」（tests = 4,325）
 
 ### 着手前チェックリスト
 
@@ -35,16 +35,17 @@ CSRF トークン・OAuth2 Bearer トークン・OData ページネーション�
 
 | バージョン | 内容 | テスト数 | 状態 |
 |---|---|---|---|
-| v101.1.0 | CSRF トークン取得・付与（SAP write 操作の必須要件） | 4301+2=4303 | 未着手 |
-| v101.2.0 | OAuth2 Bearer トークン認証（Basic → Bearer 切り替え） | 4303+2=4305 | 未着手 |
-| v101.3.0 | OData ページネーション自動追跡（`@odata.nextLink` ループ） | 4305+2=4307 | 未着手 |
-| v101.4.0 | タイムアウト / リトライ設定（`SapClientConfig` 拡張） | 4307+2=4309 | 未着手 |
-| v101.5.0 | `fav sap ping` コマンド（SAP 接続テスト・認証確認） | 4309+2=4311 | 未着手 |
-| v101.6.0 | `fav sap-mock` コマンド（ローカル mock サーバー起動） | 4311+2=4313 | 未着手 |
-| v101.7.0 | `Http.post_with_headers` / `Http.patch_with_headers` / `Http.delete_with_headers` 追加 | 4313+2=4315 | 未着手 |
-| v101.8.0 | サイトドキュメント（SAP HTTP クライアント完全ガイド） | 4315+2=4317 | 未着手 |
-| v101.9.0 | 安定化・コードフリーズ | 4317+2=4319 | 未着手 |
-| v102.0.0 | SAP HTTP Layer 1.0 宣言 ★クリーンアップ | 4319+4=4323 | 未着手 |
+| v101.1.0 | CSRF トークン取得・付与（SAP write 操作の必須要件） | 4303+2=4305 | 完了 ✅ |
+| v101.2.0 | OAuth2 Bearer トークン認証（Basic → Bearer 切り替え） | 4305+2=4307 | 完了 ✅ |
+| v101.3.0 | OData ページネーション自動追跡（`@odata.nextLink` ループ） | 4307+2=4309 | 完了 ✅ |
+| v101.4.0 | タイムアウト / リトライ設定（`SapClientConfig` 拡張） | 4309+2=4311 | 完了 ✅ |
+| v101.5.0 | `fav sap ping` コマンド（SAP 接続テスト・認証確認） | 4311+2=4313 | 完了 ✅ |
+| v101.6.0 | `fav sap-mock` コマンド（ローカル mock サーバー起動） | 4313+2=4315 | 完了 ✅ |
+| v101.7.0 | `Http.post_with_headers` / `Http.patch_with_headers` / `Http.delete_with_headers` 追加 | 4315+2=4317 | 完了 ✅ |
+| v101.8.0 | サイトドキュメント（SAP HTTP クライアント完全ガイド） | 4317+2=4319 | 完了 ✅ |
+| v101.9.0 | 安定化・コードフリーズ | 4319+2=4321 | 完了 ✅ |
+| v102.0.0 | SAP HTTP Layer 1.0 宣言 ★クリーンアップ | 4321+4=4325 | 完了 ✅ |
+
 
 ---
 
@@ -102,7 +103,7 @@ fn bearer_auth_header(token: String) -> String {
 }
 
 -- OAuth2 トークン取得（client_credentials フロー）
-fn acquire_oauth2_token(cred: BtpCredential) -> Result<BtpToken, String> {
+public fn acquire_oauth2_token(cred: BtpCredential) -> Result<BtpToken, String> {
     bind form_body <- Result.ok(String.concat([
         "grant_type=client_credentials&client_id=", cred.client_id,
         "&client_secret=", cred.client_secret
@@ -262,7 +263,7 @@ SAP HTTP クライアントの完全ガイドを作成する。
 
 ## v101.9.0 — 安定化・コードフリーズ
 
-- 全テスト通過確認（4,319 tests, 0 failures）
+- 全テスト通過確認（4,321 tests, 0 failures）
 - `cargo clippy --locked -- -D warnings` 通過
 - `./target/debug/fav fmt --check self/compiler.fav` 通過
 - `./target/debug/fav fmt --check self/checker.fav` 通過
@@ -290,21 +291,21 @@ SAP HTTP クライアントの完全ガイドを作成する。
 
 **クリーンアップ**:
 - `cargo clean` 実施
-- `cargo test` で 4,323 tests, 0 failures を再確認
+- `cargo test` で 4,325 tests, 0 failures を再確認（実績: v101.9.0 完了時点 4,321 + 4 = 4,325）
 - `cargo build` で `./target/debug/fav` を再生成
 
 ---
 
 ## スプリント終了時の確認
 
-- [ ] 4,323 tests, 0 failures
+- [ ] 4,325 tests, 0 failures（実績: v101.9.0 完了時点 4,321 + 4 = 4,325）
 - [ ] `fav sap ping` コマンドが動作する
 - [ ] `fav sap-mock` コマンドが動作する
 - [ ] CSRF トークン取得・付与が実装されている（`runes/sap-odata/csrf.fav`）
 - [ ] OAuth2 Bearer 認証が実装されている（`runes/sap-odata/btp_auth.fav`）
 - [ ] OData ページネーション追跡が実装されている（`runes/sap-odata/pagination.fav`）
 - [ ] `cargo clean` を実施する
-- [ ] `cargo test` で 4,323 tests, 0 failures を再確認する（cargo clean 後）
+- [ ] `cargo test` で 4,325 tests, 0 failures を再確認する（cargo clean 後）
 - [ ] `cargo clippy --locked -- -D warnings` pass
 - [ ] `./target/debug/fav fmt --check self/compiler.fav` pass
 - [ ] `./target/debug/fav fmt --check self/checker.fav` pass

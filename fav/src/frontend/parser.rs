@@ -152,6 +152,12 @@ impl Parser {
                 self.advance();
                 Ok(("pipeline".to_string(), span))
             }
+            // v102.1.0: `api` は予約語だが `#[api(...)]` アノテーション等の識別子文脈では
+            // 識別子として扱う（pipeline と同様のソフトキーワード扱い）。
+            TokenKind::Api => {
+                self.advance();
+                Ok(("api".to_string(), span))
+            }
             other => Err(ParseError::new(
                 format!("expected identifier, got {:?}", other),
                 span,
@@ -316,16 +322,24 @@ impl Parser {
 
     fn parse_api_annotation(&mut self) -> Result<Option<crate::ast::ApiAnnotation>, ParseError> {
         // Lookahead: #  [  api
+        // v102.1.0: `api` is now TokenKind::Api (keyword), not Ident("api")
         let is_api = self.peek() == &TokenKind::Hash
             && matches!(self.tokens.get(self.pos + 1), Some(t) if t.kind == TokenKind::LBracket)
-            && matches!(self.tokens.get(self.pos + 2), Some(t) if matches!(&t.kind, TokenKind::Ident(n) if n == "api"));
+            && matches!(self.tokens.get(self.pos + 2), Some(t)
+                if matches!(&t.kind, TokenKind::Ident(n) if n == "api")
+                || t.kind == TokenKind::Api);
         if !is_api {
             return Ok(None);
         }
         let start = self.peek_span().clone();
         self.advance(); // #
         self.expect(&TokenKind::LBracket)?;
-        self.expect_ident_name("api")?;
+        // consume `api` — either as keyword (v102.1.0+) or ident (legacy)
+        match self.peek() {
+            TokenKind::Api => { self.advance(); }
+            TokenKind::Ident(_) => { self.expect_ident_name("api")?; }
+            _ => return Err(ParseError::new("expected `api`", self.peek_span().clone())),
+        }
         self.expect(&TokenKind::LParen)?;
         // method = "..."
         self.expect_ident_name("method")?;
@@ -783,6 +797,8 @@ impl Parser {
                 }
             }
             TokenKind::Pipeline => Ok(Item::PipelineDef(self.parse_pipeline_def()?)), // v22.5.0
+            TokenKind::Api => Ok(Item::ApiDecl(self.parse_api_decl()?)), // v102.1.0
+            TokenKind::DataProduct => Ok(Item::DataProduct(self.parse_data_product_decl()?)), // v103.1.0
             TokenKind::Seq => {
                 let item = self.parse_flw_def_or_binding(vis)?;
                 Ok(match item {
@@ -2411,6 +2427,159 @@ impl Parser {
         }
         self.expect(&TokenKind::RBrace)?;
         Ok(crate::ast::PipelineDef { name, steps, span: self.span_from(&start) })
+    }
+
+    // ── api_decl (v102.1.0) ──────────────────────────────────────────────────
+
+    /// v102.1.0: parse `api Name { GET /path -> ResponseType [with RequestType] ... }`
+    fn parse_api_decl(&mut self) -> Result<crate::ast::ApiDecl, ParseError> {
+        let start = self.peek_span().clone();
+        self.expect(&TokenKind::Api)?;
+        let (name, _) = self.expect_ident()?;
+        self.expect(&TokenKind::LBrace)?;
+
+        let mut routes = Vec::new();
+        let mut auth: Option<String> = None;
+
+        while self.peek() != &TokenKind::RBrace && !self.at_end() {
+            // v102.5.0: `auth: Bearer` フィールドを検出（ルートより前に記述）
+            if matches!(self.peek(), TokenKind::Ident(s) if s == "auth")
+                && self.peek2() == Some(&TokenKind::Colon)
+            {
+                self.advance(); // consume "auth"
+                self.expect(&TokenKind::Colon)?;
+                let (auth_type, _) = self.expect_ident()?;
+                auth = Some(auth_type);
+                continue;
+            }
+
+            let route_start = self.peek_span().clone();
+
+            // HTTP method: GET / POST / PUT / PATCH / DELETE (parsed as identifiers)
+            let (method, _) = self.expect_ident()?;
+
+            // Path: collect tokens until `->`, handling nested `{param: Type}` braces
+            let mut path = String::new();
+            let mut brace_depth: i32 = 0;
+            while !self.at_end() {
+                match self.peek().clone() {
+                    TokenKind::Arrow if brace_depth == 0 => break,
+                    TokenKind::RBrace if brace_depth == 0 => break,
+                    TokenKind::Slash => { self.advance(); path.push('/'); }
+                    TokenKind::Ident(s) => { self.advance(); path.push_str(&s); }
+                    TokenKind::LBrace => { brace_depth += 1; self.advance(); path.push('{'); }
+                    TokenKind::RBrace => { brace_depth -= 1; self.advance(); path.push('}'); }
+                    TokenKind::Colon => { self.advance(); path.push_str(": "); }
+                    TokenKind::Underscore => { self.advance(); path.push('_'); }
+                    TokenKind::Minus => { self.advance(); path.push('-'); } // v102.1.0: /business-partners 等のハイフン対応
+                    _ => break,
+                }
+            }
+
+            self.expect(&TokenKind::Arrow)?;
+
+            // Response type: collect as string until `with`, `}`, EOF, or next route
+            let response_type = self.parse_api_type_string()?;
+
+            // Optional `with RequestType`
+            let request_type = if self.peek() == &TokenKind::With {
+                self.advance();
+                Some(self.parse_api_type_string()?)
+            } else {
+                None
+            };
+
+            let route_span = self.span_from(&route_start);
+            routes.push(crate::ast::ApiRoute {
+                method,
+                path,
+                response_type,
+                request_type,
+                span: route_span,
+            });
+        }
+
+        self.expect(&TokenKind::RBrace)?;
+        Ok(crate::ast::ApiDecl { name, auth, routes, span: self.span_from(&start) })
+    }
+
+    /// v103.1.0: parse `data_product Name { owner: "team" sla: "99.9%" schema: TypeName }`
+    fn parse_data_product_decl(&mut self) -> Result<crate::ast::DataProductDecl, ParseError> {
+        let start = self.peek_span().clone();
+        self.expect(&TokenKind::DataProduct)?;
+        let (name, _) = self.expect_ident()?;
+        self.expect(&TokenKind::LBrace)?;
+
+        let mut owner: Option<String> = None;
+        let mut version: Option<String> = None;
+        let mut sla: Option<String> = None;
+        let mut schema: Option<String> = None;
+
+        while self.peek() != &TokenKind::RBrace && !self.at_end() {
+            let (field, _) = self.expect_ident()?;
+            self.expect(&TokenKind::Colon)?;
+            match field.as_str() {
+                "owner" => {
+                    let s = self.expect_str()?;
+                    owner = Some(s);
+                }
+                "version" => {
+                    let s = self.expect_str()?;
+                    version = Some(s);
+                }
+                "sla" => {
+                    let s = self.expect_str()?;
+                    sla = Some(s);
+                }
+                "schema" => {
+                    let (s, _) = self.expect_ident()?;
+                    schema = Some(s);
+                }
+                _ => {
+                    return Err(ParseError::new(
+                        format!("unknown data_product field `{field}`"),
+                        self.peek_span().clone(),
+                    ));
+                }
+            }
+        }
+
+        self.expect(&TokenKind::RBrace)?;
+        Ok(crate::ast::DataProductDecl { name, owner, version, sla, schema, span: self.span_from(&start) })
+    }
+
+    /// Collect a type expression as a raw string (used by parse_api_decl).
+    /// Stops before `with`, `}`, EOF, or a bare ident followed by `/` (next route method).
+    fn parse_api_type_string(&mut self) -> Result<String, ParseError> {
+        let mut ty = String::new();
+        let mut angle_depth: i32 = 0;
+        loop {
+            match self.peek().clone() {
+                TokenKind::Eof | TokenKind::RBrace => break,
+                TokenKind::With if angle_depth == 0 => break,
+                TokenKind::Ident(s) if angle_depth == 0 => {
+                    // If the next token after this ident is `/`, it's a route method — stop
+                    if matches!(self.peek2(), Some(TokenKind::Slash)) {
+                        break;
+                    }
+                    self.advance();
+                    ty.push_str(&s);
+                }
+                TokenKind::Ident(s) => {
+                    self.advance();
+                    ty.push_str(&s);
+                }
+                TokenKind::LAngle => { angle_depth += 1; self.advance(); ty.push('<'); }
+                TokenKind::RAngle => {
+                    if angle_depth > 0 { angle_depth -= 1; self.advance(); ty.push('>'); }
+                    else { break; }
+                }
+                TokenKind::Comma => { self.advance(); ty.push_str(", "); }
+                TokenKind::Question => { self.advance(); ty.push('?'); }
+                _ => break,
+            }
+        }
+        Ok(ty)
     }
 
     // ── flw_def (3-7) ────────────────────────────────────────────────────────

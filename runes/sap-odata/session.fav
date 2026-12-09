@@ -1,0 +1,18 @@
+-- SAP OData セッション管理 Rune（v105.6.0）
+-- Bearer トークンキャッシュと SAP セッション再利用を提供する
+
+-- SAP セッション識別子を生成する（TTL 付きトークンキャッシュのスタブ）
+-- sap_client: SAP 接続ベース URL
+-- ttl_seconds: セッション有効期間（秒）
+-- NOTE: v105.6.0 はスタブ実装（String はスタブ用の仮表現）。後続バージョンで Bearer トークンキャッシュを実装した SapSession 型に昇格予定。
+public fn session_create(sap_client: String, ttl_seconds: Int) -> String {
+    sap_client ++ "?ttl=" ++ Int.to_string(ttl_seconds)
+}
+
+-- セッション経由で OData GET リクエストを実行する
+-- session: session_create で生成したセッション識別子
+-- path: OData エンティティパス（例: "/A_BusinessPartner?$top=100"）
+-- NOTE: v105.6.0 はスタブ実装。後続バージョンでキャッシュ済みトークンを使用した実 HTTP GET に昇格予定。
+public fn session_get(session: String, path: String) -> Result<String, String> {
+    Result.ok("session_get: " ++ path)
+}

@@ -6336,12 +6336,18 @@ pub fn format_coverage_report_by_fn(ir: &IRProgram, executed: &HashSet<u32>) -> 
 }
 
 fn collect_watch_paths(file: Option<&str>) -> Vec<PathBuf> {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    collect_watch_paths_at(&cwd, file)
+}
+
+/// `collect_watch_paths` の本体。`start` は fav.toml を探し始めるディレクトリ
+/// （テストからプロセスのカレントディレクトリを変えずに呼ぶため）。`file` があれば `start` は使わない。
+fn collect_watch_paths_at(start: &Path, file: Option<&str>) -> Vec<PathBuf> {
     if let Some(path) = file {
         return vec![PathBuf::from(path)];
     }
 
-    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let root = FavToml::find_root(&cwd).unwrap_or_else(|| {
+    let root = FavToml::find_root(start).unwrap_or_else(|| {
         eprintln!("error: no fav.toml found; pass a file path or run in project root");
         process::exit(1);
     });
@@ -7964,7 +7970,7 @@ mod tests {
     use super::{
         ExplainPrinter, TestResult, artifact_info_string, build_artifact, build_manifest_json,
         build_wasm_artifact, check_single_file_legacy, cmd_bundle, collect_bench_cases,
-        collect_test_cases, collect_watch_paths, collect_watch_paths_from_dir, create_lib_project,
+        collect_test_cases, collect_watch_paths_at, collect_watch_paths_from_dir, create_lib_project,
         create_pipeline_project, create_script_project, diff_explain_json, ensure_no_partial_flw,
         exec_artifact_main, exec_artifact_main_with_emits, exec_wasm_bytes,
         explain_json_from_artifact, filter_ir_program, format_coverage_report,
@@ -7981,7 +7987,7 @@ mod tests {
     use crate::middle::compiler::compile_program;
     use crate::middle::reachability::{ReachabilityResult, reachability_analysis};
     use crate::toml::FavToml;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
     use tempfile::tempdir;
 
     #[test]
@@ -8331,11 +8337,9 @@ test "beta" { () }
 
     #[test]
     fn fav_new_script_creates_files() {
-        let _cwd_guard = CWD_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempdir().expect("tempdir");
-        let prev = std::env::current_dir().expect("cwd");
-        std::env::set_current_dir(dir.path()).expect("set cwd");
-        create_script_project(Path::new("_test_script"), "_test_script").expect("create script");
+        create_script_project(&dir.path().join("_test_script"), "_test_script")
+            .expect("create script");
         assert!(dir.path().join("_test_script").join("fav.toml").exists());
         assert!(
             dir.path()
@@ -8344,16 +8348,12 @@ test "beta" { () }
                 .join("main.fav")
                 .exists()
         );
-        std::env::set_current_dir(prev).expect("restore cwd");
     }
 
     #[test]
     fn fav_new_pipeline_creates_files() {
-        let _cwd_guard = CWD_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempdir().expect("tempdir");
-        let prev = std::env::current_dir().expect("cwd");
-        std::env::set_current_dir(dir.path()).expect("set cwd");
-        create_pipeline_project(Path::new("_test_pipeline"), "_test_pipeline")
+        create_pipeline_project(&dir.path().join("_test_pipeline"), "_test_pipeline")
             .expect("create pipeline");
         assert!(dir.path().join("_test_pipeline").join("rune.toml").exists());
         assert!(
@@ -8371,16 +8371,12 @@ test "beta" { () }
                 .join("parse.fav")
                 .exists()
         );
-        std::env::set_current_dir(prev).expect("restore cwd");
     }
 
     #[test]
     fn fav_new_lib_creates_files() {
-        let _cwd_guard = CWD_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempdir().expect("tempdir");
-        let prev = std::env::current_dir().expect("cwd");
-        std::env::set_current_dir(dir.path()).expect("set cwd");
-        create_lib_project(Path::new("_test_lib"), "_test_lib").expect("create lib");
+        create_lib_project(&dir.path().join("_test_lib"), "_test_lib").expect("create lib");
         assert!(
             dir.path()
                 .join("_test_lib")
@@ -8395,43 +8391,30 @@ test "beta" { () }
                 .join("lib.test.fav")
                 .exists()
         );
-        std::env::set_current_dir(prev).expect("restore cwd");
     }
 
     #[test]
     fn fav_new_fails_on_existing_dir() {
-        let _cwd_guard = CWD_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempdir().expect("tempdir");
-        let prev = std::env::current_dir().expect("cwd");
-        std::env::set_current_dir(dir.path()).expect("set cwd");
+        let existing = dir.path().join("_existing_proj");
         // Create the directory first so it already exists
-        std::fs::create_dir("_existing_proj").expect("mkdir");
-        let result = try_cmd_new("_existing_proj", "script");
-        std::env::set_current_dir(prev).expect("restore cwd");
+        std::fs::create_dir(&existing).expect("mkdir");
+        let result = try_cmd_new(existing.to_str().unwrap(), "script");
         assert!(result.is_err());
         assert!(result.unwrap_err().contains("already exists"));
     }
 
     #[test]
     fn fav_new_invalid_template_fails() {
-        let _cwd_guard = CWD_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempdir().expect("tempdir");
-        let prev = std::env::current_dir().expect("cwd");
-        std::env::set_current_dir(dir.path()).expect("set cwd");
-        let result = try_cmd_new("_no_such_tpl_proj", "nonexistent");
-        std::env::set_current_dir(prev).expect("restore cwd");
+        let target = dir.path().join("_no_such_tpl_proj");
+        let result = try_cmd_new(target.to_str().unwrap(), "nonexistent");
         assert!(result.is_err());
         assert!(result.unwrap_err().contains("unknown template"));
     }
 
-    /// Serialize tests that mutate the process-wide current directory so they
-    /// cannot race against each other when the test suite runs in parallel.
-    static CWD_MUTEX: std::sync::LazyLock<std::sync::Mutex<()>> =
-        std::sync::LazyLock::new(|| std::sync::Mutex::new(()));
-
     #[test]
     fn watch_collect_paths_returns_fav_files() {
-        let _cwd_guard = CWD_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempdir().expect("tempdir");
         let root = dir.path();
         std::fs::write(
@@ -8447,10 +8430,7 @@ test "beta" { () }
             "fn util() -> Unit { () }",
         )
         .expect("write util");
-        let saved = std::env::current_dir().expect("cwd");
-        std::env::set_current_dir(root).expect("chdir");
-        let paths = collect_watch_paths(None);
-        std::env::set_current_dir(saved).expect("restore cwd");
+        let paths = collect_watch_paths_at(root, None);
         assert_eq!(paths.len(), 2);
         assert!(
             paths
@@ -8461,7 +8441,6 @@ test "beta" { () }
 
     #[test]
     fn watch_collect_paths_excludes_non_fav() {
-        let _cwd_guard = CWD_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
         let dir = tempdir().expect("tempdir");
         let root = dir.path();
         std::fs::write(
@@ -8474,10 +8453,7 @@ test "beta" { () }
         std::fs::write(src_dir.join("main.fav"), "fn main() -> Unit { () }").expect("write main");
         std::fs::write(src_dir.join("notes.md"), "# ignore").expect("write notes");
         std::fs::write(src_dir.join("config.toml"), "x=1").expect("write toml");
-        let saved = std::env::current_dir().expect("cwd");
-        std::env::set_current_dir(root).expect("chdir");
-        let paths = collect_watch_paths(None);
-        std::env::set_current_dir(saved).expect("restore cwd");
+        let paths = collect_watch_paths_at(root, None);
         assert_eq!(paths.len(), 1);
         assert!(paths[0].ends_with("main.fav"));
     }
@@ -17101,11 +17077,23 @@ pub fn cmd_publish(
     dry_run: bool,
     force: bool,
 ) {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+    cmd_publish_at(&cwd, name_override, version_override, dry_run, force);
+}
+
+/// `cmd_publish` の本体。`start` は fav.toml を探し始めるディレクトリ
+/// （テストからプロセスのカレントディレクトリを変えずに呼ぶため）。
+fn cmd_publish_at(
+    start: &Path,
+    name_override: Option<&str>,
+    version_override: Option<&str>,
+    dry_run: bool,
+    force: bool,
+) {
     use crate::registry::{PackageMeta, Registry, collect_fav_files_in};
     use crate::toml::FavToml;
 
-    let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
-    let root = FavToml::find_root(&cwd).unwrap_or_else(|| {
+    let root = FavToml::find_root(start).unwrap_or_else(|| {
         eprintln!("error: no fav.toml found");
         std::process::exit(1);
     });
@@ -17680,9 +17668,30 @@ pub fn cmd_deploy(
     output: Option<&str>,       // v35.1.0: --package-only 時の zip 出力先
     tag: Option<&str>,          // v35.2.0: Docker イメージタグ
 ) {
-    let _env = env.unwrap_or("production");
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let root = FavToml::find_root(&cwd).unwrap_or_else(|| cwd.clone());
+    cmd_deploy_at(
+        &cwd, env, function_name, region, dry_run, target, out_dir, package_only, output, tag,
+    );
+}
+
+/// `cmd_deploy` の本体（テストからプロセスのカレントディレクトリを変えずに呼ぶため）。
+/// `start` は fav.toml を探し始める場所で、見つからないときは root の代わりになる。
+/// root から作るパス（`fav.toml`、`target/native/<name>`、zip にまとめる `src/` の `.fav`）は root が基準。
+/// 出力先（`.fav-deploy`、`out_dir`、`bootstrap.zip` など）の相対パスは、これまでどおりプロセスのカレントディレクトリが基準。
+fn cmd_deploy_at(
+    start: &Path,
+    env: Option<&str>,
+    function_name: Option<&str>,
+    region: Option<&str>,
+    dry_run: bool,
+    target: Option<&str>,
+    out_dir: Option<&str>,
+    package_only: bool,
+    output: Option<&str>,
+    tag: Option<&str>,
+) {
+    let _env = env.unwrap_or("production");
+    let root = FavToml::find_root(start).unwrap_or_else(|| start.to_path_buf());
     let toml = FavToml::load(&root).unwrap_or_else(|| {
         eprintln!("error: no fav.toml found");
         process::exit(1);
@@ -21934,11 +21943,8 @@ public fn main() -> Bool {
             "public fn main() -> Unit { () }\n",
         )
         .unwrap();
-        let prev = std::env::current_dir().unwrap();
-        std::env::set_current_dir(root).unwrap();
         // Capture stdout via the function running without panic
-        crate::driver::cmd_deploy(Some("production"), Some("testapp"), Some("us-east-1"), true, None, None, false, None, None);
-        std::env::set_current_dir(prev).unwrap();
+        crate::driver::cmd_deploy_at(root, Some("production"), Some("testapp"), Some("us-east-1"), true, None, None, false, None, None);
     }
 }
 
@@ -21976,11 +21982,8 @@ mod registry_tests {
         .unwrap();
         std::fs::create_dir_all(root.join("runes/mylib")).unwrap();
         std::fs::write(root.join("runes/mylib/mylib.fav"), "// mylib\n").unwrap();
-        let prev = std::env::current_dir().unwrap();
-        std::env::set_current_dir(root).unwrap();
         // dry_run=true, force=false — must not touch ~/.fav/registry/
-        crate::driver::cmd_publish(None, None, true, false);
-        std::env::set_current_dir(prev).unwrap();
+        crate::driver::cmd_publish_at(root, None, None, true, false);
     }
 
     #[test]
@@ -28191,7 +28194,9 @@ mod v9120_tests {
     }
 
     fn compile_src(src: &str) -> Result<Vec<u8>, String> {
-        let tmp = std::env::temp_dir().join("fav_v9120_compile.fav");
+        // 並列に走るほかのテストや、同時に走る別の `cargo test` と同じファイルを書かないよう、呼ぶたびに別の一時ディレクトリを使う
+        let dir = tempfile::tempdir().unwrap();
+        let tmp = dir.path().join("compile.fav");
         std::fs::write(&tmp, src).unwrap();
         crate::compiler_fav_runner::compile_file_to_bytes(tmp.to_str().unwrap())
     }
@@ -29171,6 +29176,9 @@ mod v12700_tests {
 mod v12600_tests {
     use crate::backend::vm::resolve_sslmode;
 
+    /// 環境変数 `PGSSLMODE` を書き換えるテストを互いに排他する（テストは並列に走り、環境変数はプロセスで 1 つのため）
+    static PGSSLMODE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn postgres_sslmode_from_url() {
         // ?sslmode= クエリパラメータが読み取られること
@@ -29190,6 +29198,7 @@ mod v12600_tests {
     #[test]
     fn postgres_sslmode_default_is_prefer() {
         // DATABASE_URL にパラメータがなく PGSSLMODE も未設定ならデフォルト "prefer"
+        let _guard = PGSSLMODE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let saved = std::env::var("PGSSLMODE").ok();
         unsafe { std::env::remove_var("PGSSLMODE"); }
         let mode = resolve_sslmode("postgresql://u:p@host/db");
@@ -29200,6 +29209,7 @@ mod v12600_tests {
     #[test]
     fn inject_postgres_config_sets_pgsslmode() {
         // inject_postgres_config が PGSSLMODE を設定すること
+        let _guard = PGSSLMODE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let cfg = crate::toml::PostgresTomlConfig {
             host: None, port: None, dbname: None,
             user: None, password: None,
@@ -58008,7 +58018,9 @@ public fn main() -> Bool { true }
 #[cfg(test)]
 mod v701000_tests {
     fn compile_src(src: &str) -> Result<Vec<u8>, String> {
-        let tmp = std::env::temp_dir().join("fav_v701000_compile.fav");
+        // 並列に走るほかのテストや、同時に走る別の `cargo test` と同じファイルを書かないよう、呼ぶたびに別の一時ディレクトリを使う
+        let dir = tempfile::tempdir().unwrap();
+        let tmp = dir.path().join("compile.fav");
         std::fs::write(&tmp, src).unwrap();
         crate::compiler_fav_runner::compile_file_to_bytes(tmp.to_str().unwrap())
     }

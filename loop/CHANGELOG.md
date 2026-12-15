@@ -2,6 +2,31 @@
 
 DELE のループ基盤（`loop/`）の変更履歴。favnir 本体の履歴はルートの [CHANGELOG.md](../CHANGELOG.md)。
 
+## [0.2.1] — 2026-12-16 — 評価器の直し（v0.2.0 のコードレビューから）
+
+計画: [docs/dele/versions/v0.2.1/](../docs/dele/versions/v0.2.1/spec.md)
+
+### Fixed
+
+- G5・G6 が、`--target-dir` に前の評価で残った古い `fav.exe` で合格し得た。G1 がビルドの前に `fav.exe` を消し（G1 の `details.stale_fav_removed`）、
+  G1 が合格したのに無ければ G5・G6 を `fail` にする（v0.2.0 は `error`）。読み取り専用なら書き込みを許して消し直し、それでも消せなければ G1 を `error`。`fav_exe_bytes` は G1 が合格したときだけ記録する
+- 評価器の想定外の例外が終了コード 1（`fail` と同じ）になっていた。終了コード 3 にし、理由とトレースバックを標準エラーに書く（result.json は書かない）
+- result.json を一時ファイルに書いてから置き換える（中断されても、完全なものがあるか無いかのどちらか）。書く間と表示する間の `Ctrl+C` も終了コード 130。
+  書き終えた後に要約を表示できない（標準出力が閉じている、など）ときは、判定どおりの終了コードで終わる（v0.2.0 は終了の時の flush で 120 になり得た）。
+  中断のときに「書き終えています」と言うのは、`--out` の result.json の `run_id` がこの評価のものと同じときだけ。標準エラーに書けなくても（無い、閉じている）終了コードは変わらない
+- G3: `--target-dir` に括弧があると、テストのバイナリの見出しを数え落として偽の不合格になっていた。見出しがあって要約の行が 0 行なら `fail`、
+  見出しを読めなければ `error`。cargo に `CARGO_TERM_QUIET=false`、`CARGO_TERM_VERBOSE=false`、`CARGO_TERM_PROGRESS_WHEN=never` を渡す
+  （設定ファイルの `[term]` や利用者の環境で、見出しが消えたり、コマンドの形に変わったり、進捗の表示が混ざったりしないように）
+- G8: 既知の生成ファイル（`fav/tmp/**`）と既知の問題（WASM の `Cargo.lock`）でも、追跡中のファイルの削除や種類の変更は `unexpected` にする。
+  前のスナップショットを、候補に対するほかのどの git より先に取る。前のスナップショットや比較の中の例外は G8 の `error` にする（v0.2.0 は評価全体が落ちた）
+- 判定: `skipped` があって `fail` が無ければ `error`。`baseline.toml` で G1 を既知の失敗にできなくした
+- 指標: 計測の中の例外（開始時の容量を含む）でゲートの結果を失わない（その指標を `null` にし、`metrics.errors` に残す）。`test_binary_bytes` は、見つからないバイナリがあっても件数を残す
+
+### Added
+
+- `metrics.errors`、G1 の `details.stale_fav_removed`
+- 括弧と空白を含む target での読み取りの確認スクリプト（`docs/dele/measurements/scripts/parens_target_check.py`）
+
 ## [0.2.0] — 2026-12-11 — 評価器
 
 計画: [docs/dele/versions/v0.2.0/](../docs/dele/versions/v0.2.0/spec.md)

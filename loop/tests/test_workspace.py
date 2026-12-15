@@ -293,3 +293,46 @@ def test_unreadable_files_are_always_reported() -> None:
     assert [change.path for change in report.changes] == ["a.txt"]
     assert report.git_meta_changed == ("worktree/index",)
     assert not report.clean
+
+
+# --- 既知のパターンで許す、評価の後の状態（v0.2.1 の spec 決めること 4） ---
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "kind"),
+    [
+        (None, " M", ChangeKind.GENERATED),
+        (None, "MM", ChangeKind.GENERATED),  # 評価の前から index に入っていた変更（X は見ない）
+        (None, "AM", ChangeKind.GENERATED),
+        (None, "M ", ChangeKind.GENERATED),
+        (None, "??", ChangeKind.GENERATED),
+        (None, "!!", ChangeKind.GENERATED),
+        (" M", None, ChangeKind.GENERATED),  # 変更が無くなった（元に戻った）
+        (None, " D", ChangeKind.UNEXPECTED),  # 追跡中のファイルの削除
+        (None, "MD", ChangeKind.UNEXPECTED),
+        (None, " T", ChangeKind.UNEXPECTED),  # 種類の変更
+        (None, " A", ChangeKind.UNEXPECTED),  # intent-to-add
+        (None, "UU", ChangeKind.UNEXPECTED),  # 未マージ
+    ],
+)
+def test_known_patterns_allow_only_some_states_after_evaluation(before: str | None, after: str | None, kind: ChangeKind) -> None:
+    def snapshot(status: str | None, digest: str) -> Snapshot:
+        entries = {} if status is None else {"fav/tmp/gen.csv": (status, digest)}
+        return Snapshot(entries=entries, dot_git=b"gitdir: x\n", git_meta={})
+
+    report = compare(snapshot(before, "old"), snapshot(after, "new"), generated=GENERATED, known_issues=KNOWN)
+
+    assert [(change.path, change.kind) for change in report.changes] == [("fav/tmp/gen.csv", kind)]
+
+
+def test_deleting_a_tracked_generated_or_known_file_is_unexpected(candidate_git: CandidateGit) -> None:
+    root = candidate_git.candidate.root
+
+    def change() -> None:
+        (root / "fav" / "tmp" / "gen.csv").unlink()
+        (root / "crates" / "favnir-wasm" / "Cargo.lock").unlink()
+
+    assert report_of(candidate_git, change) == {
+        "fav/tmp/gen.csv": ChangeKind.UNEXPECTED,
+        "crates/favnir-wasm/Cargo.lock": ChangeKind.UNEXPECTED,
+    }

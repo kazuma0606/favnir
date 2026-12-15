@@ -25,6 +25,10 @@ UNREADABLE = "unreadable"
 # G8 で前後のハッシュを比べる git のメタデータ（候補の git ディレクトリと、共通の git ディレクトリ）
 _WORKTREE_META = ("HEAD", "commondir", "gitdir", "config.worktree", "index")
 _COMMON_META = ("config", "config.worktree", "info/exclude")
+# 既知のパターン（generated、known_issues）に当たるパスで、評価の後の状態として許すもの（v0.2.1 の spec 決めること 4）。
+# 状態の 2 文字の XY のうち Y（作業ツリーの側）だけを見る。X（index の側）の変更は、index のハッシュで別に検出する
+_KNOWN_WHOLE_STATES = frozenset({"??", "!!"})
+_KNOWN_WORKTREE_STATES = frozenset({"M", " "})
 
 
 class GitError(Exception):
@@ -281,7 +285,10 @@ def git_metadata(git_dir: Path, common_dir: Path) -> dict[str, str | None]:
 
 
 def compare(before: Snapshot, after: Snapshot, *, generated: Sequence[str], known_issues: Sequence[str]) -> HygieneReport:
-    """前後のスナップショットを比べ、変わったパスを分類する。"""
+    """前後のスナップショットを比べ、変わったパスを分類する。
+
+    ``generated`` と ``known_issues`` に当たるパスでも、評価の後の状態が :func:`_known_after_state` でなければ ``unexpected``。
+    """
     changes: list[Change] = []
     for path in sorted(set(before.entries) | set(after.entries)):
         old = before.entries.get(path)
@@ -289,13 +296,12 @@ def compare(before: Snapshot, after: Snapshot, *, generated: Sequence[str], know
         if old == new and (new is None or new[1] != UNREADABLE):
             # 読めないファイルは、前後で同じでも変更として扱う（中身を確かめられないため）
             continue
+        kind = classify(path, generated=generated, known_issues=known_issues)
+        if kind is not ChangeKind.UNEXPECTED and new is not None and not _known_after_state(new[0]):
+            # 既知のパターンでも、追跡中のファイルの削除（` D`）や種類の変更（` T`）などは許さない
+            kind = ChangeKind.UNEXPECTED
         changes.append(
-            Change(
-                path=path,
-                kind=classify(path, generated=generated, known_issues=known_issues),
-                before=None if old is None else old[0],
-                after=None if new is None else new[0],
-            )
+            Change(path=path, kind=kind, before=None if old is None else old[0], after=None if new is None else new[0])
         )
     meta_names = sorted(set(before.git_meta) | set(after.git_meta))
     meta_changed = tuple(
@@ -304,6 +310,11 @@ def compare(before: Snapshot, after: Snapshot, *, generated: Sequence[str], know
         if before.git_meta.get(name) != after.git_meta.get(name) or after.git_meta.get(name) == UNREADABLE
     )
     return HygieneReport(changes=tuple(changes), dot_git_changed=before.dot_git != after.dot_git, git_meta_changed=meta_changed)
+
+
+def _known_after_state(status: str) -> bool:
+    """既知のパターンに当たるパスで、評価の後の状態として許すものか（``??``、``!!``、作業ツリーの側が ``M`` か空白）。"""
+    return status in _KNOWN_WHOLE_STATES or status[1:2] in _KNOWN_WORKTREE_STATES
 
 
 def classify(path: str, *, generated: Sequence[str], known_issues: Sequence[str]) -> ChangeKind:

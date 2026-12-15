@@ -9,7 +9,9 @@
 - ``-X warn_default_encoding -W error::EncodingWarning``: エンコーディングを省略した入出力をエラーにする
 """
 
+import io
 import json
+import os
 import platform
 import shutil
 import subprocess
@@ -20,12 +22,15 @@ from importlib.metadata import entry_points, requires
 from pathlib import Path
 
 import pytest
-from support import EvalSetup
+from support import EvalSetup, PathArg, Replace, replace_result_with
 
 import dele.cli
 import dele.config
+import dele.evaluator.run
 from dele.cli import main
 from dele.config import find_repo_root
+from dele.evaluator.gates import EvalContext, EvalRequest
+from dele.evaluator.model import EvalResult
 from dele.paths import find_git_dirs
 
 SMILE = "\U0001f642"  # cp932 で表せない文字
@@ -113,7 +118,7 @@ def test_version(isolated_env: dict[str, str], tmp_path: Path) -> None:
     result = run_dele(["--version"], env=isolated_env, cwd=tmp_path)
 
     assert result.returncode == 0
-    assert text(result.stdout).strip() == "dele 0.2.0"
+    assert text(result.stdout).strip() == "dele 0.2.1"
 
 
 def test_no_command_prints_help_without_reading_config(isolated_env: dict[str, str], tmp_path: Path) -> None:
@@ -186,7 +191,7 @@ def test_config_show_json(isolated_env: dict[str, str], tmp_path: Path) -> None:
     assert result.returncode == 0, text(result.stderr)
     fields = json.loads(text(result.stdout))
     assert set(fields) == {"version", "python", "state_dir", "state_dir_source", "config_file", "repo_root", "git_dirs"}
-    assert fields["version"] == "0.2.0"
+    assert fields["version"] == "0.2.1"
     assert fields["python"] == platform.python_version()
     assert Path(fields["state_dir"]) == state.resolve()
     assert fields["state_dir_source"] == "cli"
@@ -420,3 +425,258 @@ def test_eval_keyboard_interrupt_exits_with_130_and_writes_no_result(
     assert captured.err.startswith("dele: 中断しました")
     assert captured.out == ""
     assert not (eval_setup.out / "result.json").exists()
+
+
+# --- v0.2.1: 想定外の例外と Ctrl+C（spec 決めること 2） ---
+
+
+def out_files(setup: EvalSetup) -> list[str]:
+    return sorted(child.name for child in setup.out.iterdir() if child.is_file())
+
+
+def test_eval_unexpected_exception_exits_with_3_and_writes_no_result(
+    eval_setup: EvalSetup, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_args: object, **_kwargs: object) -> NoReturn:
+        raise RuntimeError("壊れた")
+
+    monkeypatch.setattr(dele.evaluator.run, "_environment", broken)  # 評価の中の、ゲートの外の処理
+
+    code = main(eval_args(eval_setup, "--gate", "G2"), eval_context=eval_setup.context())
+
+    assert code == 3
+    err = capsys.readouterr().err
+    assert err.startswith("dele: エラー: 評価器の想定外の例外です（判定できません）: RuntimeError: 壊れた")
+    assert "Traceback" in err
+    assert not (eval_setup.out / "result.json").exists()
+
+
+def test_eval_result_that_cannot_be_written_exits_with_3(
+    eval_setup: EvalSetup, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(_original: Replace, _src: PathArg, _dst: PathArg) -> None:
+        raise OSError("書けない")
+
+    replace_result_with(monkeypatch, fail)
+
+    code = main(eval_args(eval_setup, "--gate", "G2"), eval_context=eval_setup.context())
+
+    assert code == 3
+    assert "OSError: 書けない" in capsys.readouterr().err
+    assert out_files(eval_setup) == []
+
+
+def test_eval_interrupt_while_writing_the_result_writes_nothing(
+    eval_setup: EvalSetup, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def interrupt(_original: Replace, _src: PathArg, _dst: PathArg) -> None:
+        raise KeyboardInterrupt
+
+    replace_result_with(monkeypatch, interrupt)
+
+    code = main(eval_args(eval_setup, "--gate", "G2"), eval_context=eval_setup.context())
+
+    assert code == 130
+    assert capsys.readouterr().err == "dele: 中断しました（実行中のプロセスは止めました。結果は書いていません）\n"
+    assert out_files(eval_setup) == []
+
+
+def test_eval_interrupt_right_after_writing_says_the_result_is_written(
+    eval_setup: EvalSetup, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def replace_then_interrupt(original: Replace, src: PathArg, dst: PathArg) -> None:
+        original(src, dst)
+        raise KeyboardInterrupt
+
+    replace_result_with(monkeypatch, replace_then_interrupt)
+
+    code = main(eval_args(eval_setup, "--gate", "G2"), eval_context=eval_setup.context())
+
+    assert code == 130
+    result_path = eval_setup.out / "result.json"
+    assert capsys.readouterr().err == f"dele: 中断しました（結果は {result_path} に書き終えています）\n"
+    assert out_files(eval_setup) == ["result.json"]
+
+
+@pytest.mark.parametrize(
+    "planted",
+    ['{"run_id": "planted"}', "{", "[]", "[" * 100_000 + "]" * 100_000],
+    ids=["other-run-id", "broken-json", "not-an-object", "deeply-nested"],
+)
+def test_eval_interrupt_does_not_trust_a_result_file_it_did_not_write(
+    eval_setup: EvalSetup, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, planted: str
+) -> None:
+    # 候補のコードが評価中に --out に result.json を作り、書き換える前に Ctrl+C が来た
+    original_evaluate = dele.cli.evaluate
+
+    def evaluate_and_plant(request: EvalRequest, context: EvalContext) -> EvalResult:
+        result = original_evaluate(request, context)
+        (eval_setup.out / "result.json").write_text(planted, encoding="utf-8")
+        return result
+
+    def interrupt(_original: Replace, _src: PathArg, _dst: PathArg) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(dele.cli, "evaluate", evaluate_and_plant)
+    replace_result_with(monkeypatch, interrupt)
+
+    code = main(eval_args(eval_setup, "--gate", "G2"), eval_context=eval_setup.context())
+
+    assert code == 130
+    assert capsys.readouterr().err == "dele: 中断しました（実行中のプロセスは止めました。結果は書いていません）\n"
+
+
+def test_eval_interrupt_does_not_read_a_result_file_over_the_size_limit(
+    eval_setup: EvalSetup, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def replace_then_interrupt(original: Replace, src: PathArg, dst: PathArg) -> None:
+        original(src, dst)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(dele.cli, "_RESULT_SIZE_LIMIT", 10)  # この評価が書いた result.json でも、上限を超えれば確かめない
+    replace_result_with(monkeypatch, replace_then_interrupt)
+
+    code = main(eval_args(eval_setup, "--gate", "G2"), eval_context=eval_setup.context())
+
+    assert code == 130
+    assert capsys.readouterr().err == "dele: 中断しました（実行中のプロセスは止めました。結果は書いていません）\n"
+
+
+def test_eval_interrupt_while_printing_the_summary(
+    eval_setup: EvalSetup, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def interrupted(*_args: object, **_kwargs: object) -> NoReturn:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(dele.cli, "format_summary", interrupted)
+
+    code = main(eval_args(eval_setup, "--gate", "G2"), eval_context=eval_setup.context())
+
+    assert code == 130
+    assert "書き終えています" in capsys.readouterr().err
+    assert json.loads((eval_setup.out / "result.json").read_text(encoding="utf-8"))["verdict"] == "pass"
+
+
+@pytest.mark.parametrize("extra", [(), ("--json",)])
+def test_eval_closed_stdout_keeps_the_verdict_exit_code(
+    eval_setup: EvalSetup, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, extra: tuple[str, ...]
+) -> None:
+    # 読み口を閉じたパイプ（`dele eval | head` の head が先に終わった、など）
+    read_end, write_end = os.pipe()
+    os.close(read_end)
+    stdout = io.TextIOWrapper(io.BufferedWriter(io.FileIO(write_end, "w")), encoding="utf-8")
+    monkeypatch.setattr(sys, "stdout", stdout)
+    try:
+        code = main(eval_args(eval_setup, "--gate", "G2", *extra), eval_context=eval_setup.context())
+
+        assert code == 0
+        assert capsys.readouterr().err.startswith("dele: 要約を表示できません（結果は ")
+        # 終了の時の flush にあたる。標準出力を捨て先に向け直したので、残りのデータでも失敗しない
+        stdout.write("more\n")
+        stdout.flush()
+    finally:
+        try:
+            stdout.close()
+        except OSError:
+            pass
+    assert (eval_setup.out / "result.json").is_file()
+
+
+def closed_pipe_stream(*, line_buffering: bool = False) -> io.TextIOWrapper:
+    """読み口を閉じた本物のパイプに書くテキストのストリーム。"""
+    read_end, write_end = os.pipe()
+    os.close(read_end)
+    return io.TextIOWrapper(io.BufferedWriter(io.FileIO(write_end, "w")), encoding="utf-8", line_buffering=line_buffering)
+
+
+def close_quietly(stream: io.TextIOWrapper) -> None:
+    try:
+        stream.close()
+    except OSError:
+        pass
+
+
+def test_eval_closed_stdout_and_stderr_pipes_keep_the_verdict_exit_code(
+    eval_setup: EvalSetup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # `dele eval ... 2>&1 | head -1` の head が先に終わった形（標準出力と標準エラーの両方が、読み口を閉じたパイプ）
+    stdout = closed_pipe_stream()
+    stderr = closed_pipe_stream(line_buffering=True)  # sys.stderr と同じく行単位でためる
+    monkeypatch.setattr(sys, "stdout", stdout)
+    monkeypatch.setattr(sys, "stderr", stderr)
+    try:
+        code = main(eval_args(eval_setup, "--gate", "G2"), eval_context=eval_setup.context())
+
+        assert code == 0
+        # 終了の時の flush にあたる。どちらも捨て先に向け直したので、残りのデータでも失敗しない
+        for stream in (stdout, stderr):
+            stream.write("more\n")
+            stream.flush()
+    finally:
+        close_quietly(stdout)
+        close_quietly(stderr)
+    assert (eval_setup.out / "result.json").is_file()
+
+
+def test_eval_closed_stderr_pipe_keeps_exit_code_2_in_a_real_process(isolated_env: dict[str, str], tmp_path: Path) -> None:
+    # 本物のプロセスで、終了の時の stderr の flush まで通す（直す前は、抑えた失敗がそこで再び起きて終了コードが 120 になった）
+    not_a_worktree = tmp_path / "not-a-worktree"
+    not_a_worktree.mkdir()
+    read_end, write_end = os.pipe()
+    os.close(read_end)
+    try:
+        completed = subprocess.run(
+            [sys.executable, "-m", "dele", "eval", "--candidate", str(not_a_worktree), "--target-dir", str(tmp_path / "t"), "--out", str(tmp_path / "o")],
+            env=isolated_env,
+            cwd=tmp_path,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=write_end,
+            check=False,
+            timeout=120,
+        )
+    finally:
+        os.close(write_end)
+
+    assert completed.returncode == 2
+
+
+class _BrokenStream(io.StringIO):
+    def write(self, s: str) -> int:
+        raise OSError("閉じている")
+
+
+def test_eval_closed_stderr_keeps_the_exit_codes(eval_setup: EvalSetup, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "stderr", _BrokenStream())
+    eval_setup.out.mkdir()
+    (eval_setup.out / "old.txt").write_text("x", encoding="utf-8", newline="\n")
+
+    assert main(eval_args(eval_setup), eval_context=eval_setup.context()) == 2  # 設定の誤り
+
+    def broken(*_args: object, **_kwargs: object) -> NoReturn:
+        raise RuntimeError("壊れた")
+
+    monkeypatch.setattr(dele.evaluator.run, "_environment", broken)
+    other = eval_args(eval_setup, "--gate", "G2")
+    other[other.index("--out") + 1] = str(eval_setup.root / "out-2")
+
+    assert main(other, eval_context=eval_setup.context()) == 3  # 想定外の例外（トレースバックも書けない）
+
+
+class _InterruptedStream(io.StringIO):
+    def write(self, s: str) -> int:
+        raise KeyboardInterrupt  # 中断の知らせを書いている最中の、2 度目の Ctrl+C
+
+
+@pytest.mark.parametrize("stderr", [None, _InterruptedStream()], ids=["missing", "second-ctrl-c"])
+def test_eval_stderr_problems_keep_the_exit_codes(
+    eval_setup: EvalSetup, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, stderr: io.StringIO | None
+) -> None:
+    def interrupted(*_args: object, **_kwargs: object) -> NoReturn:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(dele.cli, "evaluate", interrupted)
+    monkeypatch.setattr(sys, "stderr", stderr)
+
+    assert main(eval_args(eval_setup, "--gate", "G2"), eval_context=eval_setup.context()) == 130
+    assert capsys.readouterr().out == ""  # 標準エラーが無くても、標準出力には書かない

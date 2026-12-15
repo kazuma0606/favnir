@@ -1,0 +1,22 @@
+cargo: cargo 1.93.1 (083ac5135 2025-12-15)
+target: <dir>\p (1)\target
+crate .cargo/config.toml: [term]
+crate .cargo/config.toml: verbose = true
+crate .cargo/config.toml: quiet = true
+crate .cargo/config.toml: progress = { when = "always", width = 80 }
+env passed to cargo: CARGO_TERM_COLOR=never
+env passed to cargo: CARGO_TERM_PROGRESS_WHEN=never
+env passed to cargo: CARGO_TERM_QUIET=false
+env passed to cargo: CARGO_TERM_VERBOSE=false
+exit code: 0
+header: Running unittests src\lib.rs (<dir>\p (1)\target\debug\deps\parens_check-fcce51dab11b4f1c.exe)
+header: Running unittests src\main.rs (<dir>\p (1)\target\debug\deps\parens_check-f361f856a6b7cc0d.exe)
+header: Running tests\it.rs (<dir>\p (1)\target\debug\deps\it-d8f1c50e0f82351a.exe)
+header: Doc-tests parens_check
+headers: 4 (expected 4)
+result lines: 4 (expected 4)
+files: 3 (expected 3), present in deps: 3
+Running headers containing 'p (1)': 3 of 3 (expected 3)
+control: headers counted by the v0.2.0 pattern: 1
+bare CR in the output: 0 (expected 0)
+all as expected

@@ -1,7 +1,11 @@
 """偽のツール（cargo、fav、wasm-pack）で、評価を最後まで流す。git は本物。"""
 
+import dataclasses
 import json
+import os
+import stat
 import sys
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -18,11 +22,13 @@ from support import (
 )
 
 import dele.evaluator.gates as gates_module
+import dele.evaluator.run as run_module
+import dele.evaluator.workspace as workspace_module
 from dele.errors import ConfigError
 from dele.evaluator.gates import BOOTSTRAP_TEST, Tools
 from dele.evaluator.model import EvalResult, GateId, GateResult, GateStatus, JsonValue, StepResult, Verdict
 from dele.evaluator.run import evaluate, exit_code_of, format_summary, prepare, write_result
-from dele.evaluator.workspace import evaluator_at, validate_candidate
+from dele.evaluator.workspace import CandidateGit, GitError, Snapshot, evaluator_at, validate_candidate
 
 
 def run_eval(setup: EvalSetup, *, baseline_text: str | None = None, tools: Tools | None = None, **options: object) -> EvalResult:
@@ -639,3 +645,318 @@ def test_clean_build_target_is_removed_on_keyboard_interrupt(eval_setup: EvalSet
         run_eval(eval_setup, gates=(GateId.G2,), clean_builds=1)
 
     assert [child.name for child in eval_setup.target.iterdir() if child.name.startswith("clean-")] == []
+
+
+# --- v0.2.1: 古い fav の実行ファイル（spec 決めること 1） ---
+
+
+def stale_fav(setup: EvalSetup) -> Path:
+    """前の評価が残した fav の実行ファイルを、共有の target に置く。"""
+    path = setup.target / "fav" / "debug" / setup.scenario.exe_name
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"old fav")
+    return path
+
+
+def built_fav_tools(setup: EvalSetup) -> Tools:
+    """G1 でビルドした fav を使う（偽の fav に差し替えない）ツール。"""
+    return dataclasses.replace(setup.scenario.tools(), fav=None)
+
+
+def test_stale_fav_is_removed_and_g5_g6_fail_without_a_new_one(eval_setup: EvalSetup) -> None:
+    stale = stale_fav(eval_setup)
+    eval_setup.scenario.set("cargo:build", no_exe=True)  # [[bin]] の名前を変えた候補の役
+
+    result = run_eval(eval_setup, tools=built_fav_tools(eval_setup), gates=(GateId.G1, GateId.G5, GateId.G6))
+
+    assert not stale.exists()
+    assert statuses(result) == {"G1": "pass", "G5": "fail", "G6": "fail"}
+    assert gate(result, GateId.G1).details == {"stale_fav_removed": True}
+    for gate_id in (GateId.G5, GateId.G6):
+        reason = gate(result, gate_id).reason
+        assert reason is not None and reason.startswith("G1 が合格したのに fav の実行ファイルがありません: <target>")
+        assert str(eval_setup.target) not in reason
+        assert gate(result, gate_id).steps == ()  # fav を一度も起動していない
+    assert result.metrics["fav_exe_bytes"] is None
+
+
+def test_read_only_stale_fav_is_removed(eval_setup: EvalSetup) -> None:
+    stale = stale_fav(eval_setup)
+    os.chmod(stale, stat.S_IREAD)  # Windows では読み取り専用の属性になり、そのままでは unlink できない
+
+    result = run_eval(eval_setup, gates=(GateId.G1,))
+
+    assert gate(result, GateId.G1).status is GateStatus.PASS
+    assert gate(result, GateId.G1).details == {"stale_fav_removed": True}
+    assert stale.read_bytes() != b"old fav"  # 偽の cargo が作り直したもの
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="削除を許さない共有モードで開くのは Windows だけ")
+def test_g1_is_an_error_when_the_stale_fav_is_held_open(eval_setup: EvalSetup) -> None:
+    stale = stale_fav(eval_setup)
+    os.chmod(stale, stat.S_IREAD)  # 読み取り専用でもあるので、書き込みを許して消し直す経路も通る
+
+    with stale.open("rb"):  # Python の open は FILE_SHARE_DELETE を付けない
+        result = run_eval(eval_setup, gates=(GateId.G1,))
+
+    g1 = gate(result, GateId.G1)
+    assert g1.status is GateStatus.ERROR
+    assert g1.reason is not None and g1.reason.startswith("前の評価の fav の実行ファイルを消せません: <target>")
+    assert not any(call["key"] == "build" for call in eval_setup.scenario.calls())
+    assert stale.read_bytes() == b"old fav"
+
+
+def test_g1_is_an_error_when_the_stale_fav_cannot_be_removed(eval_setup: EvalSetup) -> None:
+    blocker = eval_setup.target / "fav" / "debug" / eval_setup.scenario.exe_name
+    blocker.mkdir(parents=True)  # ディレクトリは unlink で消せない
+
+    result = run_eval(eval_setup, gates=(GateId.G1,))
+
+    g1 = gate(result, GateId.G1)
+    assert g1.status is GateStatus.ERROR
+    assert g1.reason is not None and g1.reason.startswith("前の評価の fav の実行ファイルを消せません: <target>")
+    assert g1.details == {}
+    assert not any(call["key"] == "build" for call in eval_setup.scenario.calls())
+    assert result.verdict is Verdict.ERROR
+    assert result.metrics["fav_exe_bytes"] is None
+
+
+def test_fav_exe_bytes_is_not_taken_from_a_previous_evaluation(eval_setup: EvalSetup) -> None:
+    stale_fav(eval_setup)
+
+    result = run_eval(eval_setup, gates=(GateId.G3,))
+
+    assert result.metrics["fav_exe_bytes"] is None
+
+
+def test_reused_target_removes_the_fav_built_by_the_previous_evaluation(eval_setup: EvalSetup) -> None:
+    first = run_eval(eval_setup)
+
+    assert gate(first, GateId.G1).details == {"stale_fav_removed": False}
+    assert first.metrics["fav_exe_bytes"] == 1000
+    assert first.metrics["errors"] == []
+
+    second = run_eval(eval_setup, out=str(eval_setup.root / "out-2"))
+
+    assert gate(second, GateId.G1).details == {"stale_fav_removed": True}
+    assert second.metrics["fav_exe_bytes"] == 1000
+    assert statuses(second) == ALL_PASS
+
+
+# --- v0.2.1: G3 の見出しと要約の行（spec 決めること 5）、--list の失敗 ---
+
+HEADER = "     Running unittests src\\main.rs (target\\debug\\deps\\fav-test.exe)\n"
+
+
+# 表の残りの 2 行（見出しも要約の行も無い → error、数が違う → fail）は、v0.2.0 のテストが確かめている
+@pytest.mark.parametrize(
+    ("output", "status"),
+    [
+        (cargo_test_result(3), GateStatus.ERROR),  # 見出しを読めず、要約の行だけがある
+        (HEADER, GateStatus.FAIL),  # 見出しがあって要約の行が無い（process::exit(0) など）
+    ],
+)
+def test_g3_headers_and_result_lines(eval_setup: EvalSetup, output: str, status: GateStatus) -> None:
+    eval_setup.scenario.set("cargo:test_run", output=output)
+
+    g3 = gate(run_eval(eval_setup, gates=(GateId.G3,)), GateId.G3)
+
+    assert g3.status is status
+
+
+def test_g3_fails_when_listing_fails(eval_setup: EvalSetup) -> None:
+    eval_setup.scenario.set("cargo:test_list", exit=1, output=list_output(BASELINE_NAMES))
+
+    g3 = gate(run_eval(eval_setup, gates=(GateId.G3,)), GateId.G3)
+
+    assert g3.status is GateStatus.FAIL
+    assert g3.reason == "G3-test-list: 終了コード 1"
+
+
+def test_cargo_terminal_output_is_neither_quiet_nor_verbose(eval_setup: EvalSetup) -> None:
+    # 利用者の環境に CARGO_TERM_QUIET=true や CARGO_TERM_VERBOSE=true があっても、G3 が読む形の見出しを出させる
+    # （verbose の見出しは「Running `<path>`」になり、target のパスに空白や括弧があると読めない。進捗の表示は「\r」で行を乱す）
+    expected = {"CARGO_TERM_QUIET": "false", "CARGO_TERM_VERBOSE": "false", "CARGO_TERM_PROGRESS_WHEN": "never"}
+    eval_setup.env.update({"CARGO_TERM_QUIET": "true", "CARGO_TERM_VERBOSE": "true", "CARGO_TERM_PROGRESS_WHEN": "always"})
+    eval_setup.scenario.probe_env = list(expected)
+
+    run_eval(eval_setup, gates=(GateId.G1, GateId.G3))
+
+    cargo_calls = [call for call in eval_setup.scenario.calls() if call["tool"] == "cargo" and call["key"] != "version"]
+    assert {call["key"] for call in cargo_calls} == {"build", "test_no_run", "test_run", "test_list"}
+    for call in cargo_calls:
+        assert call["env"] == expected
+
+
+# --- v0.2.1: G8 で既知のパターンでも許さない変更（spec 決めること 4） ---
+
+
+def test_g8_fails_when_a_tracked_generated_file_is_deleted(eval_setup: EvalSetup) -> None:
+    eval_setup.scenario.set(
+        "cargo:test_run",
+        output=cargo_test_run(3),
+        commands=[[sys.executable, "-c", "import os; os.remove('fav/tmp/gen.csv')"]],
+    )
+
+    g8 = gate(run_eval(eval_setup), GateId.G8)
+
+    assert g8.status is GateStatus.FAIL
+    assert g8.details["changes"] == [{"path": "fav/tmp/gen.csv", "kind": "unexpected", "before": None, "after": " D"}]
+
+
+# --- v0.2.1: 指標と G8 の例外、前のスナップショット（spec 直すこと 2・9・10・11） ---
+
+
+def test_test_binary_bytes_keeps_counts_when_binaries_are_missing(eval_setup: EvalSetup) -> None:
+    eval_setup.scenario.set("cargo:test_run", output=cargo_test_run(3, binary="not-built.exe"))
+
+    result = run_eval(eval_setup, gates=(GateId.G3,))
+
+    assert result.metrics["test_binary_bytes"] == {"total": None, "files": 0, "missing": 1}
+
+
+def test_metric_errors_do_not_lose_the_gate_results(eval_setup: EvalSetup, monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(_text: str) -> object:
+        raise RuntimeError("壊れた")
+
+    monkeypatch.setattr(run_module, "cargo_test_binaries", broken)
+
+    result = run_eval(eval_setup)
+
+    assert statuses(result) == ALL_PASS
+    assert result.verdict is Verdict.PASS
+    assert result.metrics["test_binary_bytes"] is None
+    assert result.metrics["errors"] == ["test_binary_bytes: RuntimeError: 壊れた"]
+    assert result.metrics["target_bytes"] is not None
+
+
+def test_start_metric_errors_do_not_lose_the_gate_results(eval_setup: EvalSetup, monkeypatch: pytest.MonkeyPatch) -> None:
+    original = run_module.dir_size
+    calls: list[Path] = []
+
+    def fails_first(path: Path) -> int | None:
+        calls.append(path)
+        if len(calls) == 1:
+            raise PermissionError("読めない")
+        return original(path)
+
+    def broken_free_bytes(_path: Path) -> int:
+        raise OSError("測れない")
+
+    monkeypatch.setattr(run_module, "dir_size", fails_first)
+    monkeypatch.setattr(run_module, "free_bytes", broken_free_bytes)
+
+    result = run_eval(eval_setup)
+
+    assert result.verdict is Verdict.PASS
+    assert result.metrics["target_bytes_start"] is None
+    assert result.metrics["target_fresh"] is None  # 開始時の容量が分からないので、新しいかどうかも分からない
+    assert result.metrics["free_bytes_start"] is None
+    errors = result.metrics["errors"]
+    assert isinstance(errors, list)
+    assert errors[:2] == ["target_bytes_start: PermissionError: 読めない", "free_bytes_start: OSError: 測れない"]
+
+
+def test_free_bytes_error_alone_keeps_target_fresh(eval_setup: EvalSetup, monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken_free_bytes(_path: Path) -> int:
+        raise OSError("測れない")
+
+    monkeypatch.setattr(run_module, "free_bytes", broken_free_bytes)
+
+    result = run_eval(eval_setup, gates=(GateId.G2,))
+
+    assert result.metrics["target_fresh"] is True  # 開始時の容量は測れた（target はまだ無い）
+    assert result.metrics["free_bytes_start"] is None
+
+
+def test_clean_build_errors_name_both_metrics(eval_setup: EvalSetup, monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(*_args: object, **_kwargs: object) -> object:
+        raise RuntimeError("壊れた")
+
+    monkeypatch.setattr(run_module, "measure_clean_builds", broken)
+
+    result = run_eval(eval_setup, gates=(GateId.G2,), clean_builds=1)
+
+    assert result.metrics["clean_build_seconds"] is None
+    assert result.metrics["clean_build_target_bytes"] is None
+    assert result.metrics["errors"] == ["clean_build_seconds, clean_build_target_bytes: RuntimeError: 壊れた"]
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        (GitError("読めない"), "評価の前の作業ツリーを読めません: 読めない"),
+        (RuntimeError("壊れた"), "評価の前の作業ツリーを読めません: 評価器の例外: RuntimeError: 壊れた"),
+    ],
+)
+def test_g8_is_an_error_when_the_before_snapshot_fails(
+    eval_setup: EvalSetup, monkeypatch: pytest.MonkeyPatch, error: Exception, reason: str
+) -> None:
+    original = run_module.take_snapshot
+    calls: list[int] = []
+
+    def fails_first(git: CandidateGit) -> Snapshot:
+        calls.append(1)
+        if len(calls) == 1:
+            raise error
+        return original(git)
+
+    monkeypatch.setattr(run_module, "take_snapshot", fails_first)
+
+    result = run_eval(eval_setup)
+
+    g8 = gate(result, GateId.G8)
+    assert g8.status is GateStatus.ERROR
+    assert g8.reason == reason
+    assert statuses(result) == {**ALL_PASS, "G8": "error"}
+    assert result.verdict is Verdict.ERROR
+
+
+def test_g8_is_an_error_when_the_comparison_raises(eval_setup: EvalSetup, monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(*_args: object, **_kwargs: object) -> object:
+        raise RuntimeError("壊れた")
+
+    monkeypatch.setattr(run_module, "compare", broken)
+
+    result = run_eval(eval_setup)
+
+    assert statuses(result) == {**ALL_PASS, "G8": "error"}
+    assert gate(result, GateId.G8).reason == "評価器の例外: RuntimeError: 壊れた"
+    assert gate(result, GateId.G8).details == {"covered": [f"G{number}" for number in range(1, 8)]}
+
+
+def test_g8_fails_when_common_config_or_hooks_change(eval_setup: EvalSetup) -> None:
+    common = evaluator_at(eval_setup.repo).common_dir
+    config = common / "config"
+    eval_setup.scenario.set(
+        "cargo:test_run",
+        output=cargo_test_run(3),
+        # git が読める形のまま 1 行足す（読めなくすると、後のスナップショットが取れずに error になる）
+        write_paths={
+            str(config): config.read_text(encoding="utf-8") + "[dele]\n\tprobe = 1\n",
+            str(common / "hooks" / "post-checkout"): "#!/bin/sh\n",
+        },
+    )
+
+    g8 = gate(run_eval(eval_setup), GateId.G8)
+
+    assert g8.status is GateStatus.FAIL
+    assert g8.details["git_meta_changed"] == ["common/config", "common/hooks/post-checkout"]
+
+
+def test_before_snapshot_is_the_first_git_on_the_candidate(eval_setup: EvalSetup, monkeypatch: pytest.MonkeyPatch) -> None:
+    original = workspace_module.run_git
+    argvs: list[list[str]] = []
+
+    def recording(argv: Sequence[str], *, cwd: Path, env: Mapping[str, str]) -> bytes:
+        argvs.append(list(argv))
+        return original(argv, cwd=cwd, env=env)
+
+    monkeypatch.setattr(workspace_module, "run_git", recording)
+
+    run_eval(eval_setup, gates=(GateId.G2, GateId.G8))
+
+    work_tree = f"--work-tree={eval_setup.candidate}"
+    on_candidate = [argv for argv in argvs if work_tree in argv]
+    assert "status" in on_candidate[0]
+    assert any("rev-parse" in argv for argv in on_candidate[1:])

@@ -15,6 +15,7 @@
 - ``commands``: 候補のルートで実行するコマンド（argv のリスト）のリスト。失敗したら終了コード 99
 - ``sleep``: 秒数（時間切れのテスト用）
 - ``exe_bytes``: ``build`` のとき、``CARGO_TARGET_DIR/debug/`` に置く fav の実行ファイルの大きさ
+- ``no_exe``: ``build`` のとき、真なら fav の実行ファイルを置かない（``[[bin]]`` の名前を変えた候補の役）
 - ``binary_bytes``: ``test_no_run`` のとき、``CARGO_TARGET_DIR/debug/deps/`` に置くテストのバイナリ（``fav-test.exe``）の大きさ
 
 シナリオの最上位の ``probe_env`` に書いた環境変数は、値（無ければ null）を ``calls.jsonl`` の ``env`` に記録する。
@@ -121,8 +122,9 @@ def main() -> int:
             debug = Path(target) / "debug"
             (debug / "deps").mkdir(parents=True, exist_ok=True)
             (debug / "deps" / "lib.rlib").write_bytes(b"\0" * 100)
-            exe = debug / scenario.get("exe_name", "fav.exe")
-            exe.write_bytes(b"\0" * behavior.get("exe_bytes", 1000))
+            if not behavior.get("no_exe"):
+                exe = debug / scenario.get("exe_name", "fav.exe")
+                exe.write_bytes(b"\0" * behavior.get("exe_bytes", 1000))
     if behavior.get("sleep"):
         time.sleep(float(behavior["sleep"]))
     sys.stdout.buffer.write(behavior.get("output", "").encode("utf-8"))

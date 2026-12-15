@@ -27,7 +27,7 @@ uv run --directory loop dele config show
 ## 評価器（`dele eval`）
 
 候補の作業ツリーを、必須ゲート G1〜G8（[ADR-003](../docs/dele/adr/003-evaluator-trust-boundary.md)）で評価する。
-詳細は [v0.2.0 の spec](../docs/dele/versions/v0.2.0/spec.md)。
+詳細は [v0.2.0 の spec](../docs/dele/versions/v0.2.0/spec.md) と、直したところは [v0.2.1 の spec](../docs/dele/versions/v0.2.1/spec.md)。
 
 ```bash
 # Git Bash から（favnir のテストが起動する openssl が PATH にある）
@@ -41,9 +41,13 @@ uv run --locked --project loop dele eval --candidate "$W\wt" --target-dir "$W\ta
 
 - 結果は `<out>/result.json`、各ステップのログは `<out>/logs/`。`--out` は存在しないか空のディレクトリにする
 - `--target-dir` はビルド生成物の置き場（候補の外。使い回すと 2 回目から速い）。候補の中に `target/` は作らない
+- cargo の端末の設定（`CARGO_TERM_COLOR`、`CARGO_TERM_QUIET`、`CARGO_TERM_VERBOSE`、`CARGO_TERM_PROGRESS_WHEN`）は評価器が固定する（G3 が cargo の出力を読むため。利用者の環境や候補の `.cargo/config.toml` の `[term]` は効かない）
 - `--gate G3` のように選べる（繰り返し可）。G5・G6 を選ぶと G1 も評価する
 - 指標の計測: `--clean-builds N`（使い捨ての target で N 回）、`--rebuilds N`（`fav/src/lint.rs` を触って N 回）
-- 終了コード: 0 = `pass`、1 = `fail`、2 = 引数・設定の誤り、3 = `error`（評価器が判断できない）、130 = 中断
+- 終了コード: 0 = `pass`、1 = `fail`、2 = 引数・設定の誤り、3 = `error`（評価器が判断できない。評価器の想定外の例外もこれで、そのときは result.json を書かない）、130 = 中断。
+  result.json は一時ファイルから置き換えるので、完全なものがあるか、無いかのどちらか。書き終えた後に要約を表示できなくても、終了コードは判定どおり
+- `--target-dir` を使い回しても、G1 はビルドの前に前の評価の `fav.exe` を消す。G1 が合格したのに `fav.exe` が無ければ（`[[bin]]` の名前を変えた候補など）、G5・G6 は `fail`
+- 指標を測れないとき（評価器の例外を含む）は、その指標が `null` になり、理由が `metrics.errors` に入る。判定には影響しない
 - 基準（既知の失敗、許すエラーの件数、G8 の既知の変更、基準のテスト名の一覧）は [src/dele/evaluator/baseline.toml](src/dele/evaluator/baseline.toml)
 
 注意:

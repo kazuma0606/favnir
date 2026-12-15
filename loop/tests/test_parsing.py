@@ -128,6 +128,9 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 """
 
 
+cargo_result_line = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n"
+
+
 def test_cargo_test_binaries_count_headers_and_collect_file_names() -> None:
     binaries = cargo_test_binaries(G3_LOG)
 
@@ -135,6 +138,21 @@ def test_cargo_test_binaries_count_headers_and_collect_file_names() -> None:
     assert binaries.files == ("fav_core-1.exe", "fav-2.exe", "integration-4")
     # 結合テストが漏らした fav test の要約の行（0 filtered;）は数えない
     assert cargo_test_totals(G3_LOG).result_lines == 4
+
+
+def test_cargo_test_binaries_allow_parentheses_and_spaces_in_the_target_dir() -> None:
+    # --target-dir に括弧や空白があっても、見出しを数えて実行ファイルの名前を取り出す（v0.2.0 は数え落とした）
+    text = (
+        "     Running unittests src\\main.rs (C:\\x (1)\\target\\fav\\debug\\deps\\fav-0123.exe)\n"
+        + cargo_result_line
+        + "     Running tests\\it.rs (C:\\x (1)\\target (b)\\fav\\debug\\deps\\it-4567.exe)\n"
+        + cargo_result_line
+    )
+
+    binaries = cargo_test_binaries(text)
+
+    assert binaries.count == 2
+    assert binaries.files == ("fav-0123.exe", "it-4567.exe")
 
 
 def test_cargo_test_binaries_ignore_lines_that_are_not_headers() -> None:

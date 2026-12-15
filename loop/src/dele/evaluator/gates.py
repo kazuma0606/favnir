@@ -7,11 +7,15 @@
 - G4 は本命のテストを完全一致で 1 件だけ実行し（``#[ignore]`` の有無によらず ``--include-ignored``）、
   ``... ok`` の行と「1 passed; 0 failed」を確かめる（spec 決めること 1）。``--nocapture`` は付けない
 - G5 の既定経路の ``fav check`` は、要約の行の件数と診断の数が合うことも確かめる（チェッカーが途中で止まったのを改善と見誤らない）
+- G1 は、ビルドの前に前の評価の fav の実行ファイルを消す（v0.2.1 の spec 決めること 1）。G5・G6 は、それが無ければ不合格
 """
 
+import os
+import stat
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from types import MappingProxyType
 
 from dele.evaluator.baseline import Baseline
 from dele.evaluator.model import GateId, GateResult, GateStatus, JsonObject, JsonValue, StepResult
@@ -32,6 +36,19 @@ BOOTSTRAP_TEST = "driver::self_tests::bootstrap_full_self_hosting"
 # --include-ignored: いまは #[ignore] が付いているが、外しても同じコマンドで実行できるように
 BOOTSTRAP_ARGS = ("test", "--locked", "--bin", "fav", "--", "--include-ignored", "--exact", BOOTSTRAP_TEST, "--test-threads=1")
 SAMPLE_SIZE = 20
+
+# cargo の端末の設定。G3 は cargo test の出力の見出しを数えるので、出力の形を変える設定を固定する（v0.2.1 の spec 決めること 5）。
+# 候補の .cargo/config.toml の [term] や利用者の環境で、見出しが消えたり（quiet）、コマンドの形（verbose の「Running `...exe`」）に
+# 変わったり、「\r」で区切った進捗の表示が混ざったり（progress.when = "always"）しないように。cargo では環境変数が設定ファイルより優先される。
+# docs/dele/measurements/scripts/parens_target_check.py も、この値で本物の cargo を確かめる
+CARGO_TERM_ENV: Mapping[str, str] = MappingProxyType(
+    {
+        "CARGO_TERM_COLOR": "never",
+        "CARGO_TERM_QUIET": "false",
+        "CARGO_TERM_VERBOSE": "false",
+        "CARGO_TERM_PROGRESS_WHEN": "never",
+    }
+)
 
 # G5: CI と同じ 3 つ。compiler.fav は E0024 が直るまで --legacy-check（ADR-003 §4）
 _G5_CHECKS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -110,7 +127,7 @@ class Session:
         self.redact = Redactor.of(names, ignore_case=context.platform == "win32")
         # 資格情報らしい環境変数などは渡さない（environ.py）
         self.child_env, self.removed_env = filtered_env(context.env)
-        self.base_env = {**self.child_env, "CARGO_TERM_COLOR": "never"}
+        self.base_env = {**self.child_env, **CARGO_TERM_ENV}
         self._count = 0
 
     @property
@@ -219,7 +236,34 @@ def known_failure(gate: GateId, baseline: Baseline) -> GateResult | None:
 
 
 def g1_build(session: Session) -> GateResult:
-    return all_steps_gate(GateId.G1, [session.cargo("G1-build", "build", "--locked")])
+    gate = GateId.G1
+    # 前の評価の fav が残っていると、fav を作らない候補（[[bin]] の名前を変えた、など）でも G5・G6 がそれで合格してしまう。
+    # 何も変わっていなければ、cargo はビルドし直さずに deps/ から作り直す（2026-12-15 に確かめた）
+    try:
+        removed = _remove_stale_fav(session.fav_exe)
+    except OSError as error:
+        reason = f"前の評価の fav の実行ファイルを消せません: {session.redact(str(session.fav_exe))}: {error.strerror or error}"
+        return gate_result(gate, GateStatus.ERROR, (), reason=reason)
+    return all_steps_gate(gate, [session.cargo("G1-build", "build", "--locked")], details={"stale_fav_removed": removed})
+
+
+def _remove_stale_fav(path: Path) -> bool:
+    """fav の実行ファイルを消す。消したら ``True``、無ければ ``False``。消せなければ ``OSError``。
+
+    Windows では、ほかのハードリンクが残る名前は実行中でも消せる（cargo の ``debug/fav.exe`` は普通 ``deps/`` のハードリンク）。
+    消せないのは、名前が 1 つだけの実行中のファイル、削除を許さない共有モードで開かれているとき、読み取り専用の属性のとき（2026-12-16 に確かめた）。
+    読み取り専用なら（前の候補が付け得る）、``remove_tree`` と同じく書き込みを許してから一度だけ消し直す。
+    """
+    try:
+        path.unlink()
+    except FileNotFoundError:
+        return False
+    except PermissionError:
+        if path.is_dir():
+            raise
+        os.chmod(path, stat.S_IWRITE)
+        path.unlink()
+    return True
 
 
 def g2_clippy(session: Session) -> GateResult:
@@ -268,12 +312,17 @@ def g3_tests(session: Session) -> GateResult:
         return gate_result(gate, GateStatus.ERROR, steps, reason=step_reason(errored), details=details)
     if not run.ok:
         return gate_result(gate, GateStatus.FAIL, steps, reason=_test_run_reason(run, totals.failed), details=details)
-    if totals.result_lines == 0:
-        return gate_result(gate, GateStatus.ERROR, steps, reason="cargo test の出力に test result: の行がありません", details=details)
+    if binaries.count == 0:
+        # 見出しを読めていない（出力の形が違う）。要約の行の有無によらず、評価器が判断できない（v0.2.1 の spec 決めること 5）
+        if totals.result_lines == 0:
+            reason = "cargo test の出力に、テストのバイナリの見出しも test result: の行もありません"
+        else:
+            reason = f"cargo test の出力のテストのバイナリの見出しを読めません（要約の行は {totals.result_lines} 行）"
+        return gate_result(gate, GateStatus.ERROR, steps, reason=reason, details=details)
     if totals.failed > 0:
         return gate_result(gate, GateStatus.FAIL, steps, reason=f"失敗したテストが {totals.failed} 件あります", details=details)
     if binaries.count != totals.result_lines:
-        # テストの中で process::exit(0) を呼ぶと、要約の行を出さずに終了コード 0 で終わる
+        # テストの中で process::exit(0) を呼ぶと、要約の行を出さずに終了コード 0 で終わる（要約の行が 0 行のときも同じ）
         return gate_result(
             gate,
             GateStatus.FAIL,
@@ -318,10 +367,23 @@ def g4_bootstrap(session: Session) -> GateResult:
     return gate_result(gate, GateStatus.PASS, [step], details=details)
 
 
+def _missing_fav(gate: GateId, session: Session) -> GateResult | None:
+    """G1 でビルドした fav の実行ファイルが無ければ ``fail``（v0.2.1 の spec 決めること 1）。
+
+    G5・G6 は G1 が ``pass`` のときだけ実行するので、無いのは候補が fav を作らなくした（``[[bin]]`` の名前を変えた、など）から。
+    CI も ``./target/debug/fav`` を実行する手順で落ちる。fav を差し替えたとき（テスト）は常にある扱い。
+    """
+    if session.fav_available():
+        return None
+    reason = f"G1 が合格したのに fav の実行ファイルがありません: {session.redact(str(session.fav_exe))}"
+    return gate_result(gate, GateStatus.FAIL, (), reason=reason)
+
+
 def g5_self_check(session: Session) -> GateResult:
     gate = GateId.G5
-    if not session.fav_available():
-        return gate_result(gate, GateStatus.ERROR, (), reason=f"fav の実行ファイルがありません: {session.redact(str(session.fav_exe))}")
+    missing = _missing_fav(gate, session)
+    if missing is not None:
+        return missing
     steps = [session.fav(f"G5-{label}", *args) for label, args in _G5_CHECKS]
     default = session.fav("G5-check-compiler-default", *_G5_DEFAULT_CHECK)
     steps.append(default)
@@ -378,8 +440,9 @@ def _codes_text(values: Mapping[str, int]) -> str:
 
 def g6_self_lint(session: Session) -> GateResult:
     gate = GateId.G6
-    if not session.fav_available():
-        return gate_result(gate, GateStatus.ERROR, (), reason=f"fav の実行ファイルがありません: {session.redact(str(session.fav_exe))}")
+    missing = _missing_fav(gate, session)
+    if missing is not None:
+        return missing
     steps = [session.fav(f"G6-{label}", *args) for label, args in _G6_STEPS]
     fav_tests: JsonObject = {}
     for (label, _), step in zip(_G6_STEPS, steps, strict=True):

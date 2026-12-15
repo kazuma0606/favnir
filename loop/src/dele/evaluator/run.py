@@ -2,18 +2,21 @@
 
 順序: G8 の前のスナップショット → 環境の記録 → クリーンビルドの計測 → G1〜G6 → 再ビルドの計測 → G7 → G8 → 容量などの指標。
 1 つのゲートが落ちても、残りのゲートは評価する（どこが壊れたかを全部見せるため）。
+ゲートの中（G8 の比較を含む）の評価器の例外はそのゲートの ``error`` に、指標の計測の中の例外はその指標の ``null`` と
+``metrics.errors`` にして、ほかの結果を失わない（v0.2.1 の spec 直すこと 11）。
 
 結果の ``paths`` だけは絶対パスのまま書く（手元で場所を探すため）。それ以外の文字列は、
 評価器・候補・target・out・ホームのパスを ``<candidate>`` などに置き換える。
 """
 
+import contextlib
 import dataclasses
 import json
 import os
 import platform as platform_module
 import secrets
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -49,6 +52,7 @@ from dele.evaluator.workspace import (
 from dele.paths import check_drive_letter, is_within, normalize, overlaps, resolve_path_arg
 
 RESULT_FILE = "result.json"
+_PARTIAL_SUFFIX = ".tmp"
 DEFAULT_TIMEOUT_SECONDS = 3600.0
 
 # G1 でビルドした fav を使うゲート
@@ -171,10 +175,6 @@ def evaluate(request: EvalRequest, context: EvalContext) -> EvalResult:
     )
 
     candidate_info: JsonObject = {"commit": None, "changes_before": None}
-    try:
-        candidate_info["commit"] = candidate_git.head()
-    except GitError as error:
-        candidate_info["error"] = str(error)
 
     # 前のスナップショットは、ほかの何よりも先に取る（ツールのバージョンの取得でも、候補の設定が効き得るため）
     before: Snapshot | None = None
@@ -183,12 +183,22 @@ def evaluate(request: EvalRequest, context: EvalContext) -> EvalResult:
         try:
             before = take_snapshot(candidate_git)
             candidate_info["changes_before"] = len(before.entries)
-        except (GitError, OSError) as error:
-            before_error = str(error)
+        except Exception as error:  # G8 の比較の中の例外と同じく、G8 の error にしてほかのゲートは評価する
+            before_error = str(error) if isinstance(error, (GitError, OSError)) else f"評価器の例外: {type(error).__name__}: {error}"
+
+    try:
+        candidate_info["commit"] = candidate_git.head()
+    except GitError as error:
+        candidate_info["error"] = str(error)
 
     evaluator_info = _evaluator_info(context, git_env)
     environment = _environment(session)
-    target_bytes_start = dir_size(session.target_fav)
+    metric_errors: list[JsonValue] = []
+    errors_before = len(metric_errors)
+    target_bytes_start = _guarded("target_bytes_start", lambda: dir_size(session.target_fav), metric_errors)
+    # 開始時の容量を測れなかったときは、target が新しいかどうかも分からない（dir_size は target が無ければ None を返すので、誤りの有無で分ける）
+    target_fresh: JsonValue = None if len(metric_errors) > errors_before else not target_bytes_start
+    free_bytes_start = _guarded("free_bytes_start", lambda: free_bytes(request.target_root), metric_errors)
     metrics: JsonObject = {
         "clean_build_seconds": None,
         "clean_build_target_bytes": None,
@@ -202,15 +212,24 @@ def evaluate(request: EvalRequest, context: EvalContext) -> EvalResult:
         "test_binary_bytes": None,
         # target を使い回すと前の候補の生成物が積み重なる。target_bytes を比べてよいのは target_fresh のときだけ
         "target_bytes_start": target_bytes_start,
-        "target_fresh": not target_bytes_start,
-        "free_bytes_start": free_bytes(request.target_root),
+        "target_fresh": target_fresh,
+        "free_bytes_start": free_bytes_start,
         "free_bytes_end": None,
+        # 指標の計測の中の例外（「<指標の名前>: <型>: <文言>」）。指標は判定に影響させない
+        "errors": metric_errors,
     }
 
+    def measure(name: str, compute: Callable[[], JsonValue]) -> None:
+        metrics[name] = _guarded(name, compute, metric_errors)
+
     if request.clean_builds > 0:
-        clean_seconds, clean_sizes = measure_clean_builds(session, request.clean_builds, run_id=run_id)
-        metrics["clean_build_seconds"] = clean_seconds
-        metrics["clean_build_target_bytes"] = clean_sizes
+        clean = _guarded(
+            "clean_build_seconds, clean_build_target_bytes",
+            lambda: measure_clean_builds(session, request.clean_builds, run_id=run_id),
+            metric_errors,
+        )
+        if clean is not None:
+            metrics["clean_build_seconds"], metrics["clean_build_target_bytes"] = clean
 
     results: dict[GateId, GateResult] = {}
     for gate in _BEFORE_REBUILD:
@@ -219,22 +238,34 @@ def evaluate(request: EvalRequest, context: EvalContext) -> EvalResult:
     if request.rebuilds > 0:
         g1 = results.get(GateId.G1)
         if g1 is not None and g1.status is GateStatus.PASS:
-            metrics["rebuild_seconds"] = measure_rebuilds(session, request.rebuilds)
+            measure("rebuild_seconds", lambda: measure_rebuilds(session, request.rebuilds))
         else:
             metrics["rebuild_seconds"] = samples_json([], ["G1 が合格していないので測りません"])
     if GateId.G7 in request.gates:
         results[GateId.G7] = _run_gate(GateId.G7, session, results)
     if GateId.G8 in request.gates:
-        results[GateId.G8] = _hygiene_gate(session, candidate_git, before, before_error)
+        try:
+            results[GateId.G8] = _hygiene_gate(session, candidate_git, before, before_error)
+        except Exception as error:  # ゲートの関数と同じく、評価器の不具合でもほかのゲートの結果を残す
+            results[GateId.G8] = gate_result(
+                GateId.G8,
+                GateStatus.ERROR,
+                (),
+                reason=f"評価器の例外: {type(error).__name__}: {error}",
+                details={"covered": _covered(request)},
+            )
 
-    metrics["test_seconds"] = _test_seconds(results.get(GateId.G3))
-    metrics["test_binary_bytes"] = _test_binary_bytes(session, results.get(GateId.G3))
-    metrics["target_bytes"] = dir_size(session.target_fav)
-    metrics["target_breakdown"] = target_breakdown(session.target_fav)
-    metrics["wasm_target_bytes"] = dir_size(session.target_wasm)
-    metrics["crates"] = count_packages(session.fav_dir / "Cargo.lock")
-    metrics["fav_exe_bytes"] = file_size(session.fav_exe)
-    metrics["free_bytes_end"] = free_bytes(request.target_root)
+    g3 = results.get(GateId.G3)
+    g1 = results.get(GateId.G1)
+    measure("test_seconds", lambda: _test_seconds(g3))
+    measure("test_binary_bytes", lambda: _test_binary_bytes(session, g3))
+    measure("target_bytes", lambda: dir_size(session.target_fav))
+    measure("target_breakdown", lambda: target_breakdown(session.target_fav))
+    measure("wasm_target_bytes", lambda: dir_size(session.target_wasm))
+    measure("crates", lambda: count_packages(session.fav_dir / "Cargo.lock"))
+    # G1 が今回作ったものだけを測る（G1 を評価していないと、前の評価の fav の大きさになる。v0.2.1 の spec 決めること 1）
+    measure("fav_exe_bytes", lambda: file_size(session.fav_exe) if g1 is not None and g1.status is GateStatus.PASS else None)
+    measure("free_bytes_end", lambda: free_bytes(request.target_root))
 
     redact = session.redact
     return EvalResult(
@@ -298,7 +329,7 @@ def _run_gate(gate: GateId, session: Session, done: dict[GateId, GateResult]) ->
 
 def _hygiene_gate(session: Session, git: CandidateGit, before: Snapshot | None, before_error: str | None) -> GateResult:
     gate = GateId.G8
-    covered: list[JsonValue] = [other.value for other in session.request.gates if other is not GateId.G8]
+    covered = _covered(session.request)
     if before is None:
         return gate_result(gate, GateStatus.ERROR, (), reason=f"評価の前の作業ツリーを読めません: {before_error}", details={"covered": covered})
     try:
@@ -331,6 +362,11 @@ def _hygiene_gate(session: Session, git: CandidateGit, before: Snapshot | None, 
     return gate_result(gate, GateStatus.PASS, (), details=details)
 
 
+def _covered(request: EvalRequest) -> list[JsonValue]:
+    """G8 が前後を比べた、ほかのゲート。"""
+    return [other.value for other in request.gates if other is not GateId.G8]
+
+
 def _test_seconds(g3: GateResult | None) -> JsonValue:
     if g3 is None:
         return None
@@ -340,8 +376,20 @@ def _test_seconds(g3: GateResult | None) -> JsonValue:
     return round(run.seconds, 1)
 
 
+def _guarded[T](name: str, compute: Callable[[], T], errors: list[JsonValue]) -> T | None:
+    """指標を計測する。例外なら ``None`` を返し、``errors`` に残す（``KeyboardInterrupt`` は受け止めない）。"""
+    try:
+        return compute()
+    except Exception as error:
+        errors.append(f"{name}: {type(error).__name__}: {error}")
+        return None
+
+
 def _test_binary_bytes(session: Session, g3: GateResult | None) -> JsonValue:
-    """G3 で実行したテストのバイナリの大きさの合計（``<target>/fav/debug/deps/`` の下にあるもの）。"""
+    """G3 で実行したテストのバイナリの大きさ（``<target>/fav/debug/deps/`` の下にあるもの）。
+
+    見出しから実行ファイルの名前が 1 つ以上取れれば、見つからないものがあっても件数を残す（見つかったのが 0 個なら ``total`` が ``None``）。
+    """
     if g3 is None:
         return None
     run = next((step for step in g3.steps if step.name == "G3-test"), None)
@@ -350,10 +398,10 @@ def _test_binary_bytes(session: Session, g3: GateResult | None) -> JsonValue:
     binaries = cargo_test_binaries(session.log(run))
     deps = session.target_fav / "debug" / "deps"
     sizes = [file_size(deps / name) for name in dict.fromkeys(binaries.files)]
-    known = [size for size in sizes if size is not None]
-    if not known:
+    if not sizes:
         return None
-    return {"total": sum(known), "files": len(known), "missing": len(sizes) - len(known)}
+    known = [size for size in sizes if size is not None]
+    return {"total": sum(known) if known else None, "files": len(known), "missing": len(sizes) - len(known)}
 
 
 def _evaluator_info(context: EvalContext, env: dict[str, str]) -> JsonObject:
@@ -404,9 +452,22 @@ def _environment(session: Session) -> JsonObject:
 
 
 def write_result(result: EvalResult, out_dir: Path) -> Path:
-    """``result.json`` を書く（UTF-8、改行は ``\\n``）。"""
+    """``result.json`` を書く（UTF-8、改行は ``\\n``）。
+
+    一時ファイルに書いてから置き換えるので、``result.json`` は完全なものがあるか、無いかのどちらか。
+    途中で例外や ``KeyboardInterrupt`` が来たら一時ファイルを消して送出し直す（v0.2.1 の spec 決めること 2）。
+    """
     path = out_dir / RESULT_FILE
-    path.write_text(json.dumps(result.to_json(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+    partial = out_dir / (RESULT_FILE + _PARTIAL_SUFFIX)
+    text = json.dumps(result.to_json(), ensure_ascii=False, indent=2) + "\n"
+    try:
+        partial.write_text(text, encoding="utf-8", newline="\n")
+        os.replace(partial, path)
+    except BaseException:
+        # 置き換えの直後に中断されると一時ファイルは既に無い。後片付けの誤りで元の例外を隠さない
+        with contextlib.suppress(OSError):
+            partial.unlink(missing_ok=True)
+        raise
     return path
 
 

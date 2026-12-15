@@ -5,23 +5,31 @@
 - 0 = 成功（``eval`` では判定が ``pass``）
 - 1 = ``eval`` の判定が ``fail``
 - 2 = 使い方の誤り（argparse の既定の出力）、または設定・引数の誤り（``dele: エラー: <理由>``）
-- 3 = ``eval`` の判定が ``error``（評価器が判断できない）
+- 3 = ``eval`` の判定が ``error``（評価器が判断できない）、または評価器の想定外の例外（result.json は書かない）
 - 130 = ``Ctrl+C`` で中断した
+
+``eval`` は、(A) 評価して result.json を書き終えるまでと、(B) 書き終えた後の表示を分けて扱う（v0.2.1 の spec 決めること 2）。
+(B) で表示に失敗しても、判定どおりの終了コードで終わる。
 """
 
 import argparse
 import json
+import os
 import platform
 import sys
+import traceback
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
+from typing import TextIO, cast
 
 from dele import __version__
 from dele.config import Config, ConfigError, load_config
 from dele.evaluator.gates import EvalContext
-from dele.evaluator.model import ALL_GATES
+from dele.evaluator.model import ALL_GATES, EvalResult
 from dele.evaluator.run import (
     DEFAULT_TIMEOUT_SECONDS,
+    RESULT_FILE,
     EvalOptions,
     default_eval_context,
     evaluate,
@@ -34,7 +42,10 @@ from dele.evaluator.run import (
 from dele.textio import ensure_utf8_stdio
 
 _NONE_TEXT = "(なし)"
+# 中断のときに読み直す result.json の大きさの上限（評価器が書くものは数百 KB。候補が置いた巨大なファイルを読まない）
+_RESULT_SIZE_LIMIT = 64 * 1024 * 1024
 EXIT_INTERRUPTED = 130
+EXIT_ERROR = 3
 
 
 @dataclass(frozen=True)
@@ -200,19 +211,95 @@ def _config_fields(config: Config) -> dict[str, str | list[str] | None]:
 
 
 def _eval(options: EvalOptions, *, as_json: bool, context: EvalContext | None) -> int:
+    # (A) 評価して result.json を書き終えるまで
+    out_dir: Path | None = None
+    result: EvalResult | None = None
     try:
         resolved = default_eval_context() if context is None else context
         request = prepare(options, resolved)
+        # Ctrl+C のとき、result.json を書き終えたかを out_dir の中のファイルの run_id で確かめる（_written_by）
+        out_dir = request.out_dir
         result = evaluate(request, resolved)
+        path = write_result(result, request.out_dir)
     except ConfigError as error:
-        print(f"dele: エラー: {error}", file=sys.stderr)
+        _warn(f"dele: エラー: {error}")
         return 2
     except KeyboardInterrupt:
-        print("dele: 中断しました（実行中のプロセスは止めました。結果は書いていません）", file=sys.stderr)
+        _warn_interrupted(out_dir, result)
         return EXIT_INTERRUPTED
-    path = write_result(result, request.out_dir)
-    if as_json:
-        print(json.dumps(result.to_json(), ensure_ascii=False, indent=2))
-    else:
-        print(format_summary(result, path))
+    except Exception as error:
+        _warn(f"dele: エラー: 評価器の想定外の例外です（判定できません）: {type(error).__name__}: {error}", with_traceback=True)
+        return EXIT_ERROR
+
+    # (B) 書き終えた後の表示。失敗しても判定は変えない
+    try:
+        text = json.dumps(result.to_json(), ensure_ascii=False, indent=2) if as_json else format_summary(result, path)
+        print(text)
+        # パイプにつながった標準出力はためてから書く。ここで flush しないと、失敗が終了の時まで遅れて終了コードが 120 になる
+        sys.stdout.flush()
+    except KeyboardInterrupt:
+        _warn(f"dele: 中断しました（結果は {path} に書き終えています）")
+        return EXIT_INTERRUPTED
+    except Exception as error:
+        _discard(sys.stdout)
+        _warn(f"dele: 要約を表示できません（結果は {path} に書き終えています）: {type(error).__name__}: {error}")
     return exit_code_of(result)
+
+
+def _warn_interrupted(out_dir: Path | None, result: EvalResult | None) -> None:
+    if out_dir is not None and result is not None and _written_by(out_dir / RESULT_FILE, result):
+        _warn(f"dele: 中断しました（結果は {out_dir / RESULT_FILE} に書き終えています）")
+    else:
+        _warn("dele: 中断しました（実行中のプロセスは止めました。結果は書いていません）")
+
+
+def _written_by(path: Path, result: EvalResult) -> bool:
+    """``path`` が ``result`` を書いたものか（``run_id`` で確かめる。候補のコードが評価中に同じ名前のファイルを作り得るため）。
+
+    確かめられなければ（無い、大きすぎる、読めない、JSON でない、深すぎる入れ子、読む間の 2 度目の ``Ctrl+C`` など）``False``。
+    """
+    try:
+        with path.open("rb") as file:
+            data = file.read(_RESULT_SIZE_LIMIT + 1)  # 読む量の上限（stat で見てから読むと、その間に大きくなるものを読み切ってしまう）
+        if len(data) > _RESULT_SIZE_LIMIT:
+            return False
+        document: object = json.loads(data.decode("utf-8"))
+        return isinstance(document, dict) and cast(dict[str, object], document).get("run_id") == result.run_id
+    except (Exception, KeyboardInterrupt):
+        return False
+
+
+def _warn(message: str, *, with_traceback: bool = False) -> None:
+    """標準エラーに書く。書けなくても（標準エラーが閉じている・無い、2 度目の Ctrl+C など）終了コードを変えないよう、誤りは抑える。"""
+    stream = sys.stderr
+    if stream is None:  # pythonw などで標準エラーが無い。print(file=None) は標準出力に書いてしまう
+        return
+    try:
+        print(message, file=stream)
+        if with_traceback:
+            traceback.print_exc(file=stream)
+        stream.flush()
+    except KeyboardInterrupt:
+        pass
+    except Exception:
+        # 標準出力と同じく、書けなかったデータが終了の時の flush で再び失敗して終了コードが 120 にならないように
+        _discard(stream)
+
+
+def _discard(stream: TextIO | None) -> None:
+    """``stream`` のファイル記述子を ``os.devnull`` に向け直す（Python の文書の SIGPIPE の注記と同じ方法）。
+
+    書けなかったデータがバッファに残ると、終了の時の flush で再び失敗して終了コードが 120 になるため。
+    ファイル記述子の無いもの（テストで差し替えたものなど）は何もしない。
+    """
+    if stream is None:
+        return
+    try:
+        target = stream.fileno()
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        try:
+            os.dup2(devnull, target)
+        finally:
+            os.close(devnull)
+    except (OSError, ValueError, AttributeError):
+        pass

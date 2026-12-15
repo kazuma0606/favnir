@@ -3,8 +3,12 @@
 ゲートの状態と判定の規則（spec 決めること 4）:
 
 - どれかのゲートが ``fail`` なら判定は ``fail``
-- そうでなく、どれかが ``error`` なら ``error``（評価器が判断できない。ADR-003 §7）
-- それ以外は ``pass``（``skipped`` は前提のゲートが落ちたときだけ起きるので、判定は既に ``fail``）
+- そうでなく、どれかが ``error`` か ``skipped`` なら ``error``（評価器が判断できない。ADR-003 §7）
+- それ以外は ``pass``
+
+``skipped`` は、前提のゲート（G5・G6 にとっての G1）が ``fail`` か ``error`` のときだけ起きる（G1 は既知の失敗にできない）ので、
+判定は既に ``fail`` か ``error`` になっている。それでも ``skipped`` を ``pass`` に数えないのは、前提のゲートの扱いを将来変えたときに、
+確かめていないゲートが ``pass`` に紛れないようにするため（v0.2.1 の spec 決めること 3）。
 """
 
 from collections.abc import Iterable, Mapping, Sequence
@@ -109,7 +113,7 @@ def verdict_of(gates: Iterable[GateResult]) -> Verdict:
     statuses = {gate.status for gate in gates}
     if GateStatus.FAIL in statuses:
         return Verdict.FAIL
-    if GateStatus.ERROR in statuses:
+    if GateStatus.ERROR in statuses or GateStatus.SKIPPED in statuses:
         return Verdict.ERROR
     return Verdict.PASS
 

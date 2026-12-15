@@ -1,14 +1,17 @@
-# 計測記録: 評価器による基準コミットの評価（DELE v0.2.0 の完了確認、2026-12-10〜11）
+# 計測記録: 評価器による基準コミットの評価（DELE v0.2.0 の完了確認、2026-12-10〜11。v0.2.1 の評価し直し、2026-12-15〜16）
 
 DELE v0.2.0 の評価器（`dele eval`）で、基準コミットを評価した記録。
 あわせて、着手前に行った G4（ブートストラップ）の確認と、完了確認の 1 回目と 2 回目が不合格になった原因を残す。
 2 回目の調べで favnir のテストが並列実行で競合することが分かり、favnir v110.0.1 で直して、基準コミットを `599f477` から `9f319ac` に取り直した（§4）。
+評価器を直した DELE v0.2.1 で、同じ基準コミットを評価し直した記録も §6 に残す。
 
-- 計画: [v0.2.0 の spec](../versions/v0.2.0/spec.md)（完了条件、検証コマンド）
+- 計画: [v0.2.0 の spec](../versions/v0.2.0/spec.md)（完了条件、検証コマンド）、[v0.2.1 の spec](../versions/v0.2.1/spec.md)（§6）
 - 前回の計測: [2026-12-09 のベースライン計測](2026-12-09-baseline.md)（使い捨てのスクリプト。target はリポジトリの中）
 - 結果の JSON（`paths` を伏せたもの）: [3 回目（完了確認、`9f319ac`）](data/2026-12-11-evaluator-baseline.json)、
-  [2 回目（不合格、`599f477`）](data/2026-12-11-evaluator-run2.json)、[1 回目（不合格、`599f477`）](data/2026-12-10-evaluator-run1.json)
-- スクリプト: [watch_g4.ps1](scripts/watch_g4.ps1)（G4 の確認のメモリの監視）、[g4_gate_check.py](scripts/g4_gate_check.py)（G4 のゲートの関数の確認）
+  [2 回目（不合格、`599f477`）](data/2026-12-11-evaluator-run2.json)、[1 回目（不合格、`599f477`）](data/2026-12-10-evaluator-run1.json)、
+  [v0.2.1 の 1 回目（§6）](data/2026-12-15-evaluator-v021.json)、[v0.2.1 の 3 回目（§6）](data/2026-12-16-evaluator-v021-run3.json)
+- スクリプト: [watch_g4.ps1](scripts/watch_g4.ps1)（G4 の確認のメモリの監視）、[g4_gate_check.py](scripts/g4_gate_check.py)（G4 のゲートの関数の確認）、
+  [parens_target_check.py](scripts/parens_target_check.py)（括弧と空白を含む target での G3 の読み取りの確認。§6）
 
 ユーザー名を含む絶対パスは伏せた（`<home>`、`<candidate>` など）。
 
@@ -196,3 +199,97 @@ G4 のゲートの関数の確認（[g4_gate_check.py](scripts/g4_gate_check.py)
 | 無視されていない短いテスト | `driver::v110000_tests::cargo_toml_version_is_110_0_0` | `pass` | `pass`（合格 1、要約の行 1） |
 | `#[ignore]` が付いた失敗するテスト（`--include-ignored` で実行される） | `driver::v160000_tests::version_is_16_0_0` | `fail` | `fail`（失敗 1、終了コード 101） |
 | 当たらない名前 | `driver::no_such_module::no_such_test` | `fail` | `fail`（0 件の実行） |
+
+---
+
+## 6. v0.2.1 の評価し直し（2026-12-15〜16、基準コミット `9f319ac`）
+
+評価器を DELE v0.2.1 で直した（v0.2.0 のコードレビューの指摘。[v0.2.1 の spec](../versions/v0.2.1/spec.md)）後に、同じ基準コミットを 2 回評価した。
+Git Bash から、worktree を `core.autocrlf=false` で作り、`--clean-builds` と `--rebuilds` は付けていない（指標の基準値は §5 のまま）。
+評価の前に、Ollama は 11435 が応答なし、WSL の 11434 がモデル 0 件だった。評価の間、同じマシンでほかの `cargo` は走らせていない。
+評価器は v0.2.1 をコミットする前のチェックアウトで、`dirty` は 19 件（すべて `loop/`）。
+
+| ゲート | 1 回目（空の target） | 2 回目（target を使い回す） |
+|---|---|---|
+| G1 | pass 267.9 秒。`stale_fav_removed: false` | pass 14.1 秒。`stale_fav_removed: true`（fav のクレートだけをビルドし直した） |
+| G2 | pass 48.6 秒 | pass 13.6 秒 |
+| G3 | pass 72.1 秒。合格 5,242、失敗 0、無視 95。テスト名 4,643 件で不足 0、追加 0。バイナリ 5 個、要約の行 5 行 | pass 50.3 秒。同じ |
+| G4 | known_failure（実行しない） | 同じ |
+| G5 | pass 23.2 秒。既定経路の E0024 が 13 件、要約の行も 13 件 | pass 23.2 秒。同じ |
+| G6 | pass 1.3 秒 | pass 1.3 秒 |
+| G7 | pass 39.0 秒 | pass 23.3 秒 |
+| G8 | pass。変更は `crates/favnir-wasm/Cargo.lock`（既知の問題）と `fav/tmp/gen_order_test.csv`・`.parquet`（既知の生成ファイル）で、3 件とも ` M`。git のメタデータの変化なし | 同じ |
+| 判定 | `pass`、`complete` が `true`、`unverified_gates` が `["G4"]`、終了コード 0 | 同じ |
+| 所要時間 | 7.6 分 | 2.1 分 |
+
+- 1 回目は v0.2.0 の 3 回目（§5）と同じ結果になった。候補の中に `fav/target/` と `crates/favnir-wasm/target/` は作られなかった。`metrics.errors` は 2 回とも空
+- 2 回目は、1 回目が残した `<target>/fav/debug/fav.exe` を G1 が消し（`stale_fav_removed: true`）、cargo が作り直したものを G5・G6 が使って合格した。
+  worktree を作り直すとファイルの更新時刻が変わるので、G1 は fav のクレートをビルドし直す（ログに `Compiling fav` が 1 行、14.0 秒）。
+  「何も変わっていなければ、消してもビルドし直さない」ことは、評価の前に手作業で確かめた: favnir の `fav/target` で `fav.exe` だけを消して
+  `cargo build --locked` を実行すると、ビルドし直さずに 0.66 秒で同じ中身の `fav.exe` を作り直した（2026-12-15）
+- 2 回目の所要時間は、spec の見込み（5〜8 分）より短い 2.1 分だった（fav のクレートの増分ビルドで済んだ）
+
+| 指標 | 1 回目 | 2 回目 |
+|---|---|---|
+| テスト（G3 の実行） | 23.2 秒 | 23.1 秒 |
+| 全ゲートの後の `<target>/fav` | 8.30 GB（`debug/deps` 4.29、`debug/build` 2.12、`debug/incremental` 1.37） | 9.66 GB（開始時 8.30 GB。`target_fresh: false`） |
+| WASM 用 | 0.22 GB | |
+| `fav.exe` | 141.9 MB | 141.9 MB |
+| テストのバイナリ | 510.1 MB（4 ファイル、`missing` 0） | 510.1 MB（4 ファイル、`missing` 0） |
+| C: の空き（開始 → 終了） | 67.97 GB → 59.26 GB | 59.26 GB → 58.31 GB |
+
+- 1 回目の `<target>/fav` が §5 の 8.55 GB より小さいのは、`debug/incremental` の差（1.37 GB と 1.62 GB）。§5 は再ビルドの計測（3 回）をしたので、その分の増分ビルドの生成物が多い
+- 2 回目に target が 1.36 GB 増えたのは、worktree を作り直して fav のクレートをビルドし直した分（増分ビルドの生成物が積み重なる）。
+  target を使い回すと評価のたびに増えるので、上限と `cargo clean` は v0.7.0（ADR-004 §2。v0.2.0 の spec「後のバージョン」）
+
+### コードレビューの指摘の後の 3 回目（2026-12-16）
+
+v0.2.1 の code-reviewer と spec-reviewer の指摘で、評価器が cargo に渡す端末の設定（`CARGO_TERM_VERBOSE=false`、`CARGO_TERM_PROGRESS_WHEN=never` を足した）などを
+直したので、worktree を同じパスで作り直し、2 回目の target を使い回してもう一度評価した。利用者の環境には逆の設定
+（`CARGO_TERM_VERBOSE=true`、`CARGO_TERM_QUIET=true`、`CARGO_TERM_PROGRESS_WHEN=always`）を入れた。評価の前の C: の空きは 54 GB、
+Ollama は 11435 が応答なし、WSL の 11434 がモデル 0 件、ほかの `cargo` は走っていなかった。評価器の `dirty` は 20 件（すべて `loop/`）。
+結果の JSON（`paths` を伏せたもの）は [data/2026-12-16-evaluator-v021-run3.json](data/2026-12-16-evaluator-v021-run3.json)。
+
+| 項目 | 3 回目 |
+|---|---|
+| ゲート | G1 pass 27.3 秒（`stale_fav_removed: true`、`Compiling fav` が 1 行）、G2 pass 15.7 秒、G3 pass 39.7 秒、G4 known_failure、G5 pass 25.3 秒、G6 pass 1.4 秒、G7 pass 26.7 秒、G8 pass |
+| G3 | 合格 5,242、失敗 0、無視 95。テスト名 4,643 件で不足 0、追加 0。バイナリ 5 個、要約の行 5 行 |
+| G5 | 既定経路の E0024 が 13 件、要約の行も 13 件 |
+| G8 | 変更は 1・2 回目と同じ 3 件で、すべて ` M`。git のメタデータの変化なし |
+| 判定 | `pass`、`complete` が `true`、`unverified_gates` が `["G4"]`、終了コード 0、所要時間 2.3 分 |
+| 指標 | `metrics.errors` は空。テスト 23.3 秒。`<target>/fav` 9.66 GB（開始時 9.66 GB、`target_fresh: false`）。`fav.exe` 141.9 MB。テストのバイナリ 510.1 MB（4 ファイル、`missing` 0）。C: の空き 57.69 GB → 57.69 GB |
+| 実行した条件の証拠 | `environment.build_env_vars` が `["CARGO_TERM_PROGRESS_WHEN", "CARGO_TERM_QUIET", "CARGO_TERM_VERBOSE"]`（評価器が受け取った環境の名前）。G3 のログ（`04-G3-test.log`）に ``Running ` `` で始まる行と `\r` が無く、ほかのログにも無い |
+
+- 合否と件数は 1・2 回目と同じ。直した後の評価器でも基準コミットの結果が変わらないこと（回帰の確認）が、この評価の主な価値。
+  利用者の環境の値が評価器の値で上書きされることは単体テストで、候補の設定ファイルに勝つことは下の括弧の確認で確かめた
+- 2 回目から target が増えなかった（9.66 GB のまま）のは、同じコミットの worktree を作り直しただけで、増分ビルドの生成物が入れ替わったため
+- 3 回目の後に、code-reviewer の再レビューで `cli.py` の表示と終了の処理（標準エラーに書けなかったときの向け直し、中断のときに result.json を読む量）と
+  `gates.py` の docstring を直した。合格する評価の正常な経路は通らず、ゲート・指標・cargo に渡す環境は変わらないので、評価し直していない
+  （3 回目の result.json は、コミットしたものとは `cli.py` の一部が違うチェックアウトの出力）
+
+### 括弧と空白を含む target での G3 の読み取り
+
+[parens_target_check.py](scripts/parens_target_check.py) で、lib、bin、結合テスト、ドキュメントテストを持つ小さなクレートを `<dir>\p (1)\target` でテストし、
+評価器の読み取りの関数で出力を読んだ（2 回の評価が終わった後。出力は [data/2026-12-15-parens-target-check.txt](data/2026-12-15-parens-target-check.txt)。
+これは端末の設定を固定する前のスクリプトの出力で、cargo には `CARGO_TARGET_DIR` と `CARGO_TERM_COLOR=never` だけを渡した）。
+
+- v0.2.1: 見出し 4 個、要約の行 4 行、実行ファイルの名前 3 個がすべて `deps/` に実在。`Running` の見出し 3 個はどれも `p (1)` を含む。終了コード 0
+- 対照（v0.2.0 の見出しの正規表現）: 見出しを 1 個（`Doc-tests`）しか数えない。v0.2.0 の評価器なら G3 は偽の不合格になる。
+  計画の段階に、直す前の評価器でこのスクリプトを実行し、`MISMATCH` になることも確かめた（v0.2.1 の tasks のレビュー記録）
+
+2026-12-16 に、コードレビューの指摘でスクリプトを変えてもう一度実行した（3 回目の評価の前。評価の最中ではない）。クレートの `.cargo/config.toml` に
+候補が置き得る `[term]` の設定（`verbose = true`、`quiet = true`、`progress = { when = "always", width = 80 }`）を書き、cargo には評価器の
+`dele.evaluator.gates.CARGO_TERM_ENV`（`CARGO_TERM_COLOR=never`、`CARGO_TERM_QUIET=false`、`CARGO_TERM_VERBOSE=false`、`CARGO_TERM_PROGRESS_WHEN=never`）をそのまま渡した。
+出力は [data/2026-12-16-parens-target-check-term-config.txt](data/2026-12-16-parens-target-check-term-config.txt)。
+
+- 見出し 4 個、要約の行 4 行、実行ファイル 3 個が `deps/` に実在、`Running` の見出し 3 個とも `p (1)` を含む、出力に `\r` が無い。終了コード 0。
+  環境変数が候補の設定ファイルに勝つことを、本物の cargo（1.93.1）で確かめた
+- 対照（打ち消しを 1 つずつ外したスクリプトの写し。作業用の場所に置いて実行し、リポジトリには入れていない）:
+
+| 外した打ち消し | 見出し | 要約の行 | `\r` | 結果 |
+|---|---|---|---|---|
+| `CARGO_TERM_VERBOSE` | 1 個（冗長モードの ``Running `rustc ...` `` は数えない） | 4 行 | 0 | `MISMATCH`、終了コード 1 |
+| `CARGO_TERM_QUIET` | 0 個（見出しが消える） | 4 行 | 0 | `MISMATCH`、終了コード 1 |
+| `CARGO_TERM_PROGRESS_WHEN` | 4 個 | 4 行 | 5 個 | `MISMATCH`、終了コード 1 |
+
+- 進捗の表示は、この小さなクレートでは見出しの数を崩さなかった（ビルドが終わってから見出しが出る）。それでも出力の形を変えるので、評価器は打ち消す

@@ -21,8 +21,9 @@ _LIST_DOCTEST = re.compile(r"^(\S[^\n]* - [^\n]* \(line \d+\)): test$", re.MULTI
 _ERROR_CODE = re.compile(r"^error\[(E\d{4})\]", re.MULTILINE)
 # fav test の要約の行
 _FAV_TEST_RESULT = re.compile(r"^test result: \w+\. (\d+) passed; (\d+) failed", re.MULTILINE)
-# cargo がテストのバイナリを実行する前に出す見出し（バイナリごとに 1 行）。括弧の中は実行ファイルのパス
-_TEST_BINARY_HEADER = re.compile(r"^ +(?:Running (?:unittests )?\S+(?: \(([^\n()]+)\))?|Doc-tests \S+)$", re.MULTILINE)
+# cargo がテストのバイナリを実行する前に出す見出し（バイナリごとに 1 行）。括弧の中は実行ファイルのパス。
+# パスは --target-dir の括弧や空白を含み得るので、行末の ) までを貪欲に取る（v0.2.0 は括弧を許さず、見出しを数え落とした）
+_TEST_BINARY_HEADER = re.compile(r"^ +(?:Running (?:unittests )?\S+(?: \((.+)\))?|Doc-tests \S+)$", re.MULTILINE)
 # fav check の要約の行（例: error: 13 type state mismatch(es) (E0024)）
 _FAV_CHECK_SUMMARY = re.compile(r"^error: (\d+) [^\n]*\((E\d{4})\)$", re.MULTILINE)
 # error で始まる行（診断の見出しと要約の行を除いたものが「コードの無いエラー」）

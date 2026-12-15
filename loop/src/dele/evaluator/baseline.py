@@ -25,8 +25,9 @@ _G5_KEYS = frozenset({"known_errors"})
 _G8_KEYS = frozenset({"generated", "known_issues"})
 _ERROR_CODE = re.compile(r"E\d{4}")
 _COMMIT = re.compile(r"[0-9a-f]{40}")
-# G8 は他のゲートの前後を比べる役目なので、既知の失敗にはできない
-_NOT_KNOWN_FAILURE = frozenset({GateId.G8})
+# 既知の失敗にできないゲート。G1 は G5・G6 の前提（既知の失敗にすると G5・G6 が skipped になる）、
+# G8 は他のゲートの前後を比べる役目
+_NOT_KNOWN_FAILURE = frozenset({GateId.G1, GateId.G8})
 
 
 @dataclass(frozen=True)

@@ -73,6 +73,7 @@ def test_known_failure_is_read(tmp_path: Path) -> None:
         (('commit = "0123456789abcdef0123456789abcdef01234567"', 'commit = "599f477"'), "40 桁"),
         (("[known_failures]", '[known_failures]\nG9 = "x"'), "知らないゲート"),
         (("[known_failures]", '[known_failures]\nG8 = "x"'), "既知の失敗にできません"),
+        (("[known_failures]", '[known_failures]\nG1 = "x"'), "既知の失敗にできません"),
         (("[known_failures]", '[known_failures]\nG4 = ""'), "known_failures.G4"),
         (("E0024 = 2", "W017 = 2"), "E と 4 桁"),
         (("E0024 = 2", "E0024 = -1"), "0 以上の整数"),

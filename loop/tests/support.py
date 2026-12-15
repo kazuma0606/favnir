@@ -2,19 +2,23 @@
 
 - :class:`GitHelper`: 開発者の git の設定から隔離した git で、一時的なリポジトリと linked worktree を作る
 - :class:`FakeScenario`: 偽の cargo、fav、wasm-pack（``tests/fakes/fake_tool.py``）の振る舞いを決める
+- :func:`replace_result_with`: result.json を書く最後の ``os.replace`` を差し替える
 """
 
 import json
+import os
 import subprocess
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from dele.evaluator.baseline import load_baseline
 from dele.evaluator.gates import EvalContext, Tools
-from dele.evaluator.run import EvalOptions
+from dele.evaluator.run import RESULT_FILE, EvalOptions
 from dele.evaluator.workspace import evaluator_at
 
 FAKE_TOOL = Path(__file__).resolve().parent / "fakes" / "fake_tool.py"
@@ -89,6 +93,23 @@ REPO_FILES: Mapping[str, str] = {
     "crates/favnir-wasm/Cargo.lock": "# wasm lock\n",
     "README.md": "test repo\n",
 }
+
+
+type PathArg = str | os.PathLike[str]
+type Replace = Callable[[PathArg, PathArg], None]
+
+
+def replace_result_with(monkeypatch: pytest.MonkeyPatch, action: Callable[[Replace, PathArg, PathArg], None]) -> None:
+    """``os.replace`` を、置き換え先が result.json のときだけ ``action(本来の os.replace, src, dst)`` に回す関数に差し替える。"""
+    original: Replace = os.replace
+
+    def replace(src: PathArg, dst: PathArg) -> None:
+        if Path(dst).name == RESULT_FILE:
+            action(original, src, dst)
+        else:
+            original(src, dst)
+
+    monkeypatch.setattr(os, "replace", replace)
 
 
 def baseline_toml(*, known_failures: Mapping[str, str] | None = None, e0024: int = 2) -> str:

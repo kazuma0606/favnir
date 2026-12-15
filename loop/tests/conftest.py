@@ -1,9 +1,10 @@
-"""テスト共通の部品。"""
+"""テスト共通の部品。補助のクラスは ``support.py`` にある。"""
 
 import os
 from pathlib import Path
 
 import pytest
+from support import EvalSetup, GitHelper, isolated_git_env, make_eval_setup
 
 # 開発者の環境に設定されていると、子プロセスの結果を変えてしまう環境変数。
 # PYTHON* と DELE_* で始まるものはすべて消す（PYTHONINSPECT は標準入力を待って止まり、PYTHONPATH は読み込むコードを変える）
@@ -27,3 +28,15 @@ def isolated_env(tmp_path: Path) -> dict[str, str]:
     env["LOCALAPPDATA"] = str(tmp_path / "localappdata")
     env["XDG_STATE_HOME"] = str(tmp_path / "xdg-state")
     return env
+
+
+@pytest.fixture
+def git_helper(tmp_path: Path) -> GitHelper:
+    """開発者の git の設定から隔離した git。"""
+    return GitHelper(isolated_git_env(os.environ, tmp_path / "git-global-config"))
+
+
+@pytest.fixture
+def eval_setup(tmp_path: Path, git_helper: GitHelper) -> EvalSetup:
+    """評価器役のリポジトリ、その linked worktree（候補）、偽のツール（全部合格）。"""
+    return make_eval_setup(tmp_path, git_helper)

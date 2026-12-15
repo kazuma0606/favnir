@@ -1,6 +1,12 @@
 """コマンドの入口（``dele``）。
 
-終了コード: 0 = 成功、2 = 使い方の誤り（argparse の既定の出力）または設定の誤り（``dele: エラー: <理由>``）。
+終了コード:
+
+- 0 = 成功（``eval`` では判定が ``pass``）
+- 1 = ``eval`` の判定が ``fail``
+- 2 = 使い方の誤り（argparse の既定の出力）、または設定・引数の誤り（``dele: エラー: <理由>``）
+- 3 = ``eval`` の判定が ``error``（評価器が判断できない）
+- 130 = ``Ctrl+C`` で中断した
 """
 
 import argparse
@@ -12,15 +18,49 @@ from dataclasses import dataclass
 
 from dele import __version__
 from dele.config import Config, ConfigError, load_config
+from dele.evaluator.gates import EvalContext
+from dele.evaluator.model import ALL_GATES
+from dele.evaluator.run import (
+    DEFAULT_TIMEOUT_SECONDS,
+    EvalOptions,
+    default_eval_context,
+    evaluate,
+    exit_code_of,
+    format_summary,
+    prepare,
+    requested_from,
+    write_result,
+)
 from dele.textio import ensure_utf8_stdio
 
 _NONE_TEXT = "(なし)"
+EXIT_INTERRUPTED = 130
 
 
 @dataclass(frozen=True)
 class _Parsers:
     root: argparse.ArgumentParser
     config: argparse.ArgumentParser
+
+
+def _non_negative_int(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(f"整数ではありません: {text!r}") from error
+    if value < 0:
+        raise argparse.ArgumentTypeError(f"0 以上にしてください: {text!r}")
+    return value
+
+
+def _positive_float(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(f"数ではありません: {text!r}") from error
+    if not value > 0:
+        raise argparse.ArgumentTypeError(f"0 より大きくしてください: {text!r}")
+    return value
 
 
 def _build_parsers() -> _Parsers:
@@ -49,6 +89,36 @@ def _build_parsers() -> _Parsers:
         color=False,
     )
     show.add_argument("--json", action="store_true", help="JSON で出力する")
+
+    evaluate_parser = commands.add_parser(
+        "eval",
+        help="候補の作業ツリーを必須ゲート G1〜G8 で評価する",
+        description=(
+            "候補の作業ツリーを必須ゲート G1〜G8 で評価し、<out>/result.json に結果を書く。"
+            "候補は評価器と同じリポジトリの git worktree に限る。--state-dir と --config は使わない"
+        ),
+        color=False,
+    )
+    evaluate_parser.add_argument("--candidate", required=True, metavar="PATH", help="評価する作業ツリー（git worktree add で作ったもの）")
+    evaluate_parser.add_argument("--target-dir", required=True, metavar="PATH", help="ビルド生成物の置き場（候補の外。使い回す）")
+    evaluate_parser.add_argument("--out", required=True, metavar="PATH", help="結果とログの置き場（存在しないか空のディレクトリ）")
+    evaluate_parser.add_argument(
+        "--gate",
+        action="append",
+        choices=[gate.value for gate in ALL_GATES],
+        metavar="ID",
+        help="評価するゲート（G1〜G8、繰り返し可）。省略時はすべて。G5・G6 を選ぶと G1 も評価する",
+    )
+    evaluate_parser.add_argument("--clean-builds", type=_non_negative_int, default=0, metavar="N", help="クリーンビルドの計測の回数（既定 0）")
+    evaluate_parser.add_argument("--rebuilds", type=_non_negative_int, default=0, metavar="N", help="再ビルドの計測の回数（既定 0）")
+    evaluate_parser.add_argument(
+        "--timeout",
+        type=_positive_float,
+        default=DEFAULT_TIMEOUT_SECONDS,
+        metavar="SECONDS",
+        help=f"1 ステップの時間の上限（秒、既定 {DEFAULT_TIMEOUT_SECONDS:g}）",
+    )
+    evaluate_parser.add_argument("--json", action="store_true", help="要約の代わりに result.json と同じ内容を出力する")
     return _Parsers(root=root, config=config)
 
 
@@ -57,8 +127,11 @@ def build_parser() -> argparse.ArgumentParser:
     return _build_parsers().root
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    """``dele`` の本体。終了コードを返す。"""
+def main(argv: Sequence[str] | None = None, *, eval_context: EvalContext | None = None) -> int:
+    """``dele`` の本体。終了コードを返す。
+
+    ``eval_context`` はテスト用（偽のツールなどを渡す）。``None`` なら実際の環境から組み立てる。
+    """
     ensure_utf8_stdio()
     parsers = _build_parsers()
     args = parsers.root.parse_args(argv)
@@ -77,6 +150,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             config_path: str | None = args.config
             as_json: bool = args.json
             return _config_show(state_dir=state_dir, config_path=config_path, as_json=as_json)
+    if command == "eval":
+        gates: list[str] | None = args.gate
+        options = EvalOptions(
+            candidate=args.candidate,
+            target_dir=args.target_dir,
+            out=args.out,
+            gates=requested_from(gates),
+            clean_builds=args.clean_builds,
+            rebuilds=args.rebuilds,
+            timeout=args.timeout,
+        )
+        eval_json: bool = args.json
+        return _eval(options, as_json=eval_json, context=eval_context)
     # argparse が選択肢を検査するので、ここには来ない
     parsers.root.print_help(file=sys.stderr)
     return 2
@@ -93,11 +179,15 @@ def _config_show(*, state_dir: str | None, config_path: str | None, as_json: boo
         print(json.dumps(fields, ensure_ascii=False, indent=2))
     else:
         for key, value in fields.items():
-            print(f"{key}: {_NONE_TEXT if value is None else value}")
+            if isinstance(value, list):
+                text = "; ".join(value) if value else _NONE_TEXT
+            else:
+                text = _NONE_TEXT if value is None else value
+            print(f"{key}: {text}")
     return 0
 
 
-def _config_fields(config: Config) -> dict[str, str | None]:
+def _config_fields(config: Config) -> dict[str, str | list[str] | None]:
     return {
         "version": __version__,
         "python": platform.python_version(),
@@ -105,4 +195,24 @@ def _config_fields(config: Config) -> dict[str, str | None]:
         "state_dir_source": config.state_dir_source.value,
         "config_file": None if config.config_file is None else str(config.config_file),
         "repo_root": None if config.repo_root is None else str(config.repo_root),
+        "git_dirs": [str(path) for path in config.git_dirs],
     }
+
+
+def _eval(options: EvalOptions, *, as_json: bool, context: EvalContext | None) -> int:
+    try:
+        resolved = default_eval_context() if context is None else context
+        request = prepare(options, resolved)
+        result = evaluate(request, resolved)
+    except ConfigError as error:
+        print(f"dele: エラー: {error}", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        print("dele: 中断しました（実行中のプロセスは止めました。結果は書いていません）", file=sys.stderr)
+        return EXIT_INTERRUPTED
+    path = write_result(result, request.out_dir)
+    if as_json:
+        print(json.dumps(result.to_json(), ensure_ascii=False, indent=2))
+    else:
+        print(format_summary(result, path))
+    return exit_code_of(result)

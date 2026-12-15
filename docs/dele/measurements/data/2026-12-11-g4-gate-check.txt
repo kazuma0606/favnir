@@ -1,0 +1,7 @@
+# G4 のゲートの関数の確認（2026-12-11、基準コミット 9f319ac、完了確認の 3 回目の target を使い回した）
+# uv run --locked --project loop python docs/dele/measurements/scripts/g4_gate_check.py <candidate> <target> <out の接頭辞>
+# steps は（終了コード、秒）
+pass: status=pass expected=pass reason=None details={'test': 'driver::v110000_tests::cargo_toml_version_is_110_0_0', 'passed': 1, 'failed': 0, 'result_lines': 1} steps=[(0, 13.3)]
+ignored-failing: status=fail expected=fail reason=G4-bootstrap: 終了コード 101 details={'test': 'driver::v160000_tests::version_is_16_0_0', 'passed': 0, 'failed': 1, 'result_lines': 1} steps=[(101, 0.9)]
+no-match: status=fail expected=fail reason=driver::no_such_module::no_such_test が 1 件だけ実行されて合格した、という出力ではありません details={'test': 'driver::no_such_module::no_such_test', 'passed': 0, 'failed': 0, 'result_lines': 1} steps=[(0, 0.7)]
+all as expected

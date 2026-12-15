@@ -1,0 +1,24 @@
+# 評価の基準（ADR-003）。評価器のチェックアウトから読み、候補の作業ツリーにある同じファイルは使わない。
+# 変えるのは人（Worker の変更では ADR-003 §3 の事前検査で却下する）。
+
+[baseline]
+# 2026-12-11 に、favnir v110.0.1（並列実行で競合するテストの修正）のコミットに取り直した（人の判断。前は 599f477）
+name = "2026-12-11"
+commit = "9f319ac677a9ea53a168f9972d7a78571986d230"
+# 評価器のチェックアウトのルートからの相対パス（/ 区切り）。
+# テスト名の集合は v110.0.1 で変わらない（2026-12-11 に、4,643 件が一致することを確かめた）ので、2026-12-09 の一覧を使う
+test_names = "docs/dele/measurements/data/2026-12-09-baseline-test-names.txt"
+
+[known_failures]
+# 基準で既知の失敗。ここに書いたゲートは実行せず known_failure と記録する
+G4 = "Stage 2（compiler.fav の自己コンパイル）でメモリを使い果たす（2026-12-10 確認）。メモリの上限を付けられる v0.7.0 までは実行しない"
+
+[g5.known_errors]
+# fav check self/compiler.fav（既定経路）で許す件数の上限。増えたら不合格、減ったら改善として記録する
+E0024 = 13
+
+[g8]
+# テストが書き換える既知の生成ファイル
+generated = ["fav/tmp/**"]
+# 既知の問題（WASM の Cargo.lock が v10.0.0 の時代のままで、WASM をビルドするたびに書き換わる）
+known_issues = ["crates/favnir-wasm/Cargo.lock"]

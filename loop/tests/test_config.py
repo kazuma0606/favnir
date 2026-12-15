@@ -4,7 +4,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from support import GitHelper
 
+import dele.config
 from dele.config import (
     ENV_STATE_DIR,
     Config,
@@ -16,6 +18,7 @@ from dele.config import (
     load_config,
     resolve_config,
 )
+from dele.paths import find_git_dirs
 
 windows_only = pytest.mark.skipif(sys.platform != "win32", reason="Windows のパスの書き方に固有")
 
@@ -537,3 +540,42 @@ def test_load_config_does_not_need_home_for_absolute_paths(
     config = load_config(state_dir=str(tmp_path / "state"), config_path=None)
 
     assert config.state_dir == (tmp_path / "state").resolve()
+
+
+# --- git ディレクトリとの重なり（v0.2.0） ---
+
+
+@pytest.mark.parametrize("where", ["git_dir", "common_dir"])
+def test_state_dir_must_not_overlap_git_dirs_of_a_worktree(layout: Layout, git_helper: GitHelper, where: str) -> None:
+    # worktree では本当の git ディレクトリがルートの外にある
+    repo = git_helper.init_repo(layout.root / "main", {"a.txt": "a\n"})
+    worktree = git_helper.add_worktree(repo, layout.root / "wt")
+    git_dir, common_dir = find_git_dirs(worktree)
+    state = {"git_dir": git_dir, "common_dir": common_dir}[where] / "state"
+
+    with pytest.raises(ConfigError, match="重なっています"):
+        resolve_config(
+            cli_state_dir=str(state),
+            config_path=None,
+            env={},
+            cwd=layout.cwd,
+            platform="win32",
+            home=layout.home_getter(),
+            repo_root=worktree,
+        )
+
+
+def test_config_records_git_dirs(layout: Layout) -> None:
+    config = resolve(layout, cli=str(layout.root / "state"))
+
+    assert config.git_dirs == ((layout.repo / ".git").resolve(),)
+
+
+def test_load_config_without_a_checkout_is_an_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def not_found(_start: Path) -> Path | None:
+        return None
+
+    monkeypatch.setattr(dele.config, "find_repo_root", not_found)
+
+    with pytest.raises(ConfigError, match="チェックアウトが見つかりません"):
+        load_config(state_dir=str(tmp_path / "state"), config_path=None)

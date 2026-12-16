@@ -16,10 +16,10 @@ Favnir 言語そのものの ADR は [docs/adr/](../adr/) にあり、番号は�
   G4 の「合格」は 0 件の実行だったと 2026-12-10 に訂正）。指標の基準値は、評価器による完了確認の 3 回目（[計測記録 §5](measurements/2026-12-10-evaluator-baseline.md)）
 - ロードマップ 2 本: 概要レベルで承認（2026-12-10）
 - DELE v0.1.0（`loop/` の骨組み）: 完了。[spec / plan / tasks](versions/v0.1.0/tasks.md)
-- DELE v0.2.0（評価器、`dele eval`）: 完了（2026-12-11。完了条件の読み替えは人の承認待ち）。[spec / plan / tasks](versions/v0.2.0/tasks.md)、
+- DELE v0.2.0（評価器、`dele eval`）: 完了（2026-12-11。完了条件の読み替えは 2026-12-16 に承認）。[spec / plan / tasks](versions/v0.2.0/tasks.md)、
   [完了確認の計測記録](measurements/2026-12-10-evaluator-baseline.md)（基準コミット `9f319ac` で判定 `pass`、G4 は未検証）
 - favnir v110.0.1（並列実行で競合するテストの修正）: 完了（2026-12-11）。DELE v0.2.0 の完了確認で見つけて差し込んだ
-- DELE v0.2.1（評価器の直し。v0.2.0 のコードレビューから）: 完了（2026-12-16。v0.2.0 の完了条件の読み替えは人の承認待ち）。[spec / plan / tasks](versions/v0.2.1/tasks.md)、
+- DELE v0.2.1（評価器の直し。v0.2.0 のコードレビューから）: 完了（2026-12-16）。[spec / plan / tasks](versions/v0.2.1/tasks.md)、
   [評価し直しの記録](measurements/2026-12-10-evaluator-baseline.md)（§6。基準コミット `9f319ac` で判定 `pass`。target を使い回した 2 回目と、コードレビューの指摘を直した後の 3 回目も同じ）。
   ユーザーの判断で、v0.3.0（事前検査）の前に入れた
 - 次の作業: DELE v0.3.0（事前検査）
@@ -43,6 +43,10 @@ DELE の各バージョンの spec / plan / tasks は `docs/dele/versions/vX.Y.Z
 
 - v0.2.0 のコードレビューで v0.3.0 に送った評価器の直しは、v0.3.0 とは別に v0.2.1 で先に直す
 - 事前検査（v0.3.0）: `bootstrap_*` の `#[ignore]` を外す変更と `build.rs` の追加・変更は人の判断ゲートへ、`rust-toolchain.toml` の追加・変更は却下
+
+2026-12-16 のユーザー判断:
+
+- v0.2.0 の完了条件の読み替え（G4 の期待値を `known_failure` にする、G8 は既知の問題を除いて `pass`、評価器の固定を v0.6.0 に送る、判定が `pass` でも G4 は未検証）を承認
 
 ## ADR
 

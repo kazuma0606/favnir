@@ -88,7 +88,7 @@ Status: COMPLETE（2026-12-17。規則の拡張は人の承認待ち）
 
 - [x] 本ファイルを COMPLETE（規則の拡張は人の承認待ち）にし、T0〜T11 の全チェックボックスを `[x]` にする（T12 の残りはコードレビューと完了報告の後）。記録の表を埋める
 - [x] code-reviewer を実行し、指摘と対応をレビュー記録に書く（直した部分の再レビューと、spec-reviewer の 6〜8 回目も）
-- [ ] 作業用の場所（`$LOCALAPPDATA/dele-v030`）を消し、`git worktree list` が 1 行だけであることを確かめ、C: の空きを記録の表に書く（コードレビューが終わってから）
+- [x] 作業用の場所（`$LOCALAPPDATA/dele-v030`）を消し、`git worktree list` が 1 行だけであることを確かめ、C: の空きを記録の表に書く（コードレビューが終わってから）
 - [ ] 完了報告で「人の承認を求める範囲」の承認を求め、favnir のロードマップ（v110.5.0、v110.7.0、v110.9.0）への影響を伝える（承認されたら日付を記録の表に書く）。
   承認されたら直す場所: ADR-003 §3 の「人の承認待ち」の列と説明、ADR-003 の未決定事項、ロードマップの版の表・v0.3.0 の結果・未決定事項、DELE の README の現在地、
   `loop/README.md` と `loop/CHANGELOG.md` の承認待ちの記述、本ファイルの Status。退けられたら、spec の「人の承認を求める範囲」の手順に従う
@@ -130,7 +130,7 @@ Status: COMPLETE（2026-12-17。規則の拡張は人の承認待ち）
 | 型チェックとテスト（最終の状態） | 2026-12-16、作業用の空の一覧を消して本物の一覧に向けた後。`uv sync --locked`、`dele 0.3.0`、`basedpyright` 0 件、pytest 611 passed（通常）・611 passed（`-X warn_default_encoding`）、失敗 0・skip 0。作業用の空の一覧の状態でも同じ件数だった。コードレビューの指摘を直した後（2026-12-17）: `basedpyright` 0 件（`loop/` の中で実行。`src` と、`precheck_real_controls.py`・`rust_tests_crosscheck.py`・`g4_gate_check.py`）、pytest 621 passed（通常）・621 passed（`-X warn_default_encoding`）、失敗 0・skip 0。再レビューの指摘を直した後と、spec-reviewer の 7 回目・8 回目の指摘を直した後（8 回目の後が最終のコード）: どれも 0 件、623 passed・623 passed、失敗 0・skip 0。`review_at` に達した基準で `dele eval` が 2 になることは `test_cli.py` の `test_eval_stops_with_2_when_a_known_failure_is_due_for_review` |
 | 規則の表の各行のテスト | `test_precheck.py`: `test_rule_table_matches_the_spec`（ID と扱いの表）、`test_path_rules_and_their_boundaries`（パスの規則と前置きの境界）、`test_each_rule_through_the_whole_precheck`（P1〜P7、T1、T2、H1〜H8 の各行を事前検査の全体で）、`test_package_build_points_at_another_file`（H4）、`test_a_too_large_rust_file_is_h7_and_the_test_comparison_is_skipped`・`test_the_total_of_rust_files_is_limited`（H7）、`test_reject_wins_over_human_and_every_finding_is_kept`。P7 は `test_precheck_tree.py`（`.git`、ディレクトリのリンク、予約された名前）、T1・T2・H5 は `test_precheck_rust.py`、H2・H3・H4・H8 は `test_precheck_cargo.py` |
 | 差分の確かめ | 2026-12-17、`git diff --name-only 31167f2` と `git status --short --untracked-files=all` に、`loop/` と `docs/dele/` のほかは `.claude/settings.local.json` だけ |
-| 作業用の場所を消した後の C: の空き | |
+| 作業用の場所を消した後の C: の空き | 2026-12-17、v0.3.0 のコミット（`23c2bbc`）の後に `git worktree remove --force` と `rm -rf` で消した（7.9 GB）。`git worktree list` は 1 行。C: の空き 46.56 GB → 54.42 GB |
 | 規則の拡張の承認 | （未。完了報告で確認を求める） |
 
 ### 計画との違い・実装の中で分かったこと

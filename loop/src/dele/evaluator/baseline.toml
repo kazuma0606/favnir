@@ -8,10 +8,16 @@ commit = "9f319ac677a9ea53a168f9972d7a78571986d230"
 # 評価器のチェックアウトのルートからの相対パス（/ 区切り）。
 # テスト名の集合は v110.0.1 で変わらない（2026-12-11 に、4,643 件が一致することを確かめた）ので、2026-12-09 の一覧を使う
 test_names = "docs/dele/measurements/data/2026-12-09-baseline-test-names.txt"
+# 基準の無視されたテスト名（1 行 1 名前。空でもよい）と、.fav のテスト名（JSON。ファイルごとの名前の配列）。v0.3.0 で足した。
+# 2026-12-16 に、基準コミットの worktree を評価器の G3・G6 で評価して作った（95 件、5 ファイルで 81 件。v0.3.0 の spec 決めること 9）
+ignored_test_names = "docs/dele/measurements/data/2026-12-16-baseline-ignored-test-names.txt"
+fav_test_names = "docs/dele/measurements/data/2026-12-16-baseline-fav-test-names.json"
 
-[known_failures]
-# 基準で既知の失敗。ここに書いたゲートは実行せず known_failure と記録する
-G4 = "Stage 2（compiler.fav の自己コンパイル）でメモリを使い果たす（2026-12-10 確認）。メモリの上限を付けられる v0.7.0 までは実行しない"
+# 基準で既知の失敗。ここに書いたゲートは実行せず known_failure と記録する。
+# review_at は見直す dele の版。評価器がその版に達したら、基準を読む時点で誤りになる（人が見直す。直ったなら消し、続けるなら書き直す）
+[known_failures.G4]
+reason = "Stage 2（compiler.fav の自己コンパイル）でメモリを使い果たす（2026-12-10 確認）。メモリの上限を付けられる v0.7.0 までは実行しない"
+review_at = "0.7.0"
 
 [g5.known_errors]
 # fav check self/compiler.fav（既定経路）で許す件数の上限。増えたら不合格、減ったら改善として記録する

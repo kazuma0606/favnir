@@ -22,7 +22,7 @@ from importlib.metadata import entry_points, requires
 from pathlib import Path
 
 import pytest
-from support import EvalSetup, PathArg, Replace, replace_result_with
+from support import EvalSetup, PathArg, Replace, baseline_toml, replace_result_with
 
 import dele.cli
 import dele.config
@@ -118,7 +118,7 @@ def test_version(isolated_env: dict[str, str], tmp_path: Path) -> None:
     result = run_dele(["--version"], env=isolated_env, cwd=tmp_path)
 
     assert result.returncode == 0
-    assert text(result.stdout).strip() == "dele 0.2.1"
+    assert text(result.stdout).strip() == "dele 0.3.0"
 
 
 def test_no_command_prints_help_without_reading_config(isolated_env: dict[str, str], tmp_path: Path) -> None:
@@ -191,7 +191,7 @@ def test_config_show_json(isolated_env: dict[str, str], tmp_path: Path) -> None:
     assert result.returncode == 0, text(result.stderr)
     fields = json.loads(text(result.stdout))
     assert set(fields) == {"version", "python", "state_dir", "state_dir_source", "config_file", "repo_root", "git_dirs"}
-    assert fields["version"] == "0.2.1"
+    assert fields["version"] == "0.3.0"
     assert fields["python"] == platform.python_version()
     assert Path(fields["state_dir"]) == state.resolve()
     assert fields["state_dir_source"] == "cli"
@@ -349,6 +349,24 @@ def test_eval_error_exits_with_3(eval_setup: EvalSetup, capsys: pytest.CaptureFi
 
     assert code == 3
     assert capsys.readouterr().out.splitlines()[0].split()[:2] == ["G3", "error"]
+
+
+def test_eval_stops_with_2_when_a_known_failure_is_due_for_review(
+    eval_setup: EvalSetup, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # 実際の eval は default_eval_context の中で基準を読む。見直しの時期（この版）に達した既知の失敗があれば、評価しない
+    due = baseline_toml(known_failures={"G4": "メモリが足りない"}, review_at=dele.__version__)
+    monkeypatch.setattr(dele.cli, "default_eval_context", lambda: eval_setup.context(baseline_text=due))
+
+    code = main(eval_args(eval_setup))
+
+    assert code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith(f"dele: エラー: 既知の失敗 G4 の見直しの時期（dele {dele.__version__}）です。")
+    assert "メモリが足りない" in captured.err
+    assert eval_setup.scenario.calls() == []
+    assert not eval_setup.out.exists()
 
 
 def test_eval_gate_g5_also_evaluates_g1(eval_setup: EvalSetup, capsys: pytest.CaptureFixture[str]) -> None:

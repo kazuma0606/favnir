@@ -48,7 +48,11 @@ uv run --locked --project loop dele eval --candidate "$W\wt" --target-dir "$W\ta
   result.json は一時ファイルから置き換えるので、完全なものがあるか、無いかのどちらか。書き終えた後に要約を表示できなくても、終了コードは判定どおり
 - `--target-dir` を使い回しても、G1 はビルドの前に前の評価の `fav.exe` を消す。G1 が合格したのに `fav.exe` が無ければ（`[[bin]]` の名前を変えた候補など）、G5・G6 は `fail`
 - 指標を測れないとき（評価器の例外を含む）は、その指標が `null` になり、理由が `metrics.errors` に入る。判定には影響しない
-- 基準（既知の失敗、許すエラーの件数、G8 の既知の変更、基準のテスト名の一覧）は [src/dele/evaluator/baseline.toml](src/dele/evaluator/baseline.toml)
+- 基準（既知の失敗、許すエラーの件数、G8 の既知の変更、基準の一覧）は [src/dele/evaluator/baseline.toml](src/dele/evaluator/baseline.toml)。
+  基準の一覧は 3 つ（テスト名 `test_names`、無視されたテスト名 `ignored_test_names`、`.fav` のテスト名 `fav_test_names`。どれも評価器のチェックアウトのルートからの相対パス）。
+  既知の失敗は `[known_failures.G4]` に `reason` と `review_at`（見直す dele の版）を書く。評価器の版が `review_at` に達すると、基準を読む時点で誤り（終了コード 2）になるので、人が見直す
+- G3 は、テストを実行する前に `--list` と `--list --ignored` の一覧で確かめる（基準のテストの欠け、新しく無視されたテスト、実行の対象になる `bootstrap_*` の増加）。
+  当たればテストを実行しない（`bootstrap_*` はメモリを使い果たし得るので `error`。人の判断が要る）。G6 は `.fav` のテスト名をファイルごとに基準と比べる
 
 注意:
 
@@ -62,7 +66,29 @@ uv run --locked --project loop dele eval --candidate "$W\wt" --target-dir "$W\ta
   ただし固定の名前の一時ファイルを使うテストが残るので、評価の間は同じマシンで別の `cargo test` を走らせない
 - 子プロセスには、資格情報らしい環境変数（`AWS_*`、`*_TOKEN`、`*_KEY` など）、`GIT_*`、`DATABASE_URL` などを渡さない
 - **G4（ブートストラップ）は既知の失敗として実行しない**。基準の時点で Stage 2 がメモリを使い果たす（2026-12-10 の確認では 1 件で 40 GB を超えた）。
-  手で実行するときは、メモリの監視を付ける（[watch_g4.ps1](../docs/dele/measurements/scripts/watch_g4.ps1)）
+  手で実行するときは、メモリの監視を付ける（[watch_g4.ps1](../docs/dele/measurements/scripts/watch_g4.ps1)。target の場所とコマンドを選べる[memory_watchdog.ps1](../docs/dele/measurements/scripts/memory_watchdog.ps1) もある）
+
+## 事前検査（`dele precheck`）
+
+評価の前に、候補の作業ツリーのファイルを基準のコミットの木と比べ、規則の表（[ADR-003](../docs/dele/adr/003-evaluator-trust-boundary.md) §3）で
+「通過 / 却下 / 人の判断ゲートへ」を決める。候補のコードは実行しない。詳細は [v0.3.0 の spec](../docs/dele/versions/v0.3.0/spec.md)。
+
+```bash
+# 候補は dele eval と同じく、このリポジトリの linked worktree。--base は候補を作ったコミット
+uv run --locked --project loop dele precheck --candidate "$W\wt" --base <コミット>
+uv run --locked --project loop dele precheck --candidate "$W\wt" --base <コミット> --json
+```
+
+- 比べるのは作業ツリーのファイルそのもの（git の index、`git status`、`.gitignore` は使わない）。大きさが同じファイルは blob の ID を計算して比べる
+- 却下: 評価器（`loop/`）・`docs/dele/`・構想書・`.github/`・AI とエディタの設定・`INVARIANTS.md`・`rust-toolchain` の変更、通常のファイルでないもの、ルート以外の `.git`、Windows で予約された名前、
+  Rust のテストの削除、テストの合否を変える属性（`ignore`、`cfg`、`should_panic`）の追加
+- 人の判断ゲートへ: cargo の設定ファイル、`[features]`・`optional`、依存の追加・取得元・互換でない版、ビルドスクリプト、
+  実行の対象になる `bootstrap_*` の増加、`.gitattributes`・`.gitmodules`、読み取れないもの、Cargo のターゲットの表・`auto*`・`[lints]`・`[workspace]` のメンバー
+- 終了コード: 0 = `pass`（通過）、1 = `reject`（却下）、4 = `human`（人の判断ゲートへ）、2 = 使い方・設定・引数の誤り、3 = 判定できない（git の失敗、作業ツリーを読めない、基準の木の条件、想定外の例外）、130 = 中断
+- 結果は標準出力にだけ書く（ファイルは書かない）。パスは候補のルートからの相対パスだけ。`baseline.toml` は読まない
+- 通過は合格ではない（完了を判断するのは評価器だけ）。`dele eval` は事前検査を呼ばない（続けて実行するのは v0.6.0）
+- 所要時間は、変更の無い favnir の worktree で 1 秒前後。作ったばかりの worktree を初めて読むときは 15.9〜24 秒かかった（2026-12-16〜17。しばらく読まなかった worktree の初回も 17.33 秒かかった。2 回目からは 1 秒前後）
+- v0.3.0 で ADR-003 §3 の草案と 2026-12-15 のユーザーの判断から広げた規則と終了コード 4 は、人の承認待ち（ADR-003 §3 の「人の承認待ち」の列）
 
 ## 状態の置き場
 

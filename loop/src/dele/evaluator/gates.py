@@ -10,8 +10,10 @@
 - G1 は、ビルドの前に前の評価の fav の実行ファイルを消す（v0.2.1 の spec 決めること 1）。G5・G6 は、それが無ければ不合格
 """
 
+import json
 import os
 import stat
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,15 +26,19 @@ from dele.evaluator.parsing import (
     cargo_test_binaries,
     cargo_test_totals,
     fav_check_output,
+    fav_test_names,
     fav_test_totals,
     has_passed,
-    listed_test_names,
+    list_trailers,
+    listed_test_counts,
 )
 from dele.evaluator.process import Redactor, read_log, run_step
 from dele.evaluator.workspace import Candidate, Evaluator
 from dele.paths import HomeGetter
 
 BOOTSTRAP_TEST = "driver::self_tests::bootstrap_full_self_hosting"
+# G3 で、基準で実行の対象でなかったものが実行の対象になったら止める名前の前置き（v0.3.0 の spec 決めること 6 の確かめ 7）
+BOOTSTRAP_PREFIX = "bootstrap_"
 # --include-ignored: いまは #[ignore] が付いているが、外しても同じコマンドで実行できるように
 BOOTSTRAP_ARGS = ("test", "--locked", "--bin", "fav", "--", "--include-ignored", "--exact", BOOTSTRAP_TEST, "--test-threads=1")
 SAMPLE_SIZE = 20
@@ -229,10 +235,16 @@ def all_steps_gate(gate: GateId, steps: Sequence[StepResult], *, details: JsonOb
 
 def known_failure(gate: GateId, baseline: Baseline) -> GateResult | None:
     """基準で既知の失敗なら、実行せずに ``known_failure`` の結果を返す。"""
-    reason = baseline.known_failures.get(gate)
-    if reason is None:
+    failure = baseline.known_failures.get(gate)
+    if failure is None:
         return None
-    return gate_result(gate, GateStatus.KNOWN_FAILURE, (), reason=f"既知の失敗（実行しない）: {reason}")
+    return gate_result(
+        gate,
+        GateStatus.KNOWN_FAILURE,
+        (),
+        reason=f"既知の失敗（実行しない）: {failure.reason}",
+        details={"review_at": failure.review_at},
+    )
 
 
 def g1_build(session: Session) -> GateResult:
@@ -271,33 +283,50 @@ def g2_clippy(session: Session) -> GateResult:
 
 
 def g3_tests(session: Session) -> GateResult:
+    """テストのビルド → 2 つの一覧 → 実行する前の確かめ → 実行（v0.3.0 の spec 決めること 6）。
+
+    一覧だけで決まる確かめを先にするのは、メモリを使い果たし得るテストを実行する前に止めるため。
+    """
     gate = GateId.G3
     build = session.cargo("G3-test-build", "test", "--locked", "--no-run")
     if not build.ok:
         return all_steps_gate(gate, [build])
-    run = session.cargo("G3-test", "test", "--locked", "--no-fail-fast")
     listing = session.cargo("G3-test-list", "test", "--locked", "--", "--list")
-    steps = [build, run, listing]
+    ignored_listing = session.cargo("G3-test-list-ignored", "test", "--locked", "--", "--list", "--ignored")
+    steps = [build, listing, ignored_listing]
 
-    run_log = session.log(run)
-    totals = cargo_test_totals(run_log)
-    binaries = cargo_test_binaries(run_log)
-    names = listed_test_names(session.log(listing))
-    expected = session.context.baseline.test_names
+    list_log = session.log(listing)
+    ignored_log = session.log(ignored_listing)
+    counts = listed_test_counts(list_log)
+    ignored_counts = listed_test_counts(ignored_log)
+    names = frozenset(counts)
+    ignored_names = frozenset(ignored_counts)
+    baseline = session.context.baseline
+    expected = baseline.test_names
     missing = sorted(expected - names)
     added = sorted(names - expected)
+    newly_ignored = sorted(ignored_names - baseline.ignored_test_names)
+    # 実行の対象: --list に出た回数が --list --ignored に出た回数より多い名前（別のバイナリの同じ名前のどれかが無視されていない）
+    running = {name for name, count in counts.items() if count > ignored_counts.get(name, 0)}
+    baseline_running = expected - baseline.ignored_test_names
+    unignored_bootstrap = sorted(name for name in running if _is_bootstrap(name) and name not in baseline_running)
+
     out = session.request.out_dir
+    # 2 つの一覧の手順を実行したら、実行の前に止めても書く（基準の一覧の作り方で使う。v0.3.0 の spec 決めること 6）
     _write_lines(out / "test-names.txt", sorted(names))
+    _write_lines(out / "ignored-test-names.txt", sorted(ignored_names))
     if missing:
         _write_lines(out / "g3-missing.txt", missing)
     if added:
         _write_lines(out / "g3-added.txt", added)
+    if newly_ignored:
+        _write_lines(out / "g3-newly-ignored.txt", newly_ignored)
     details: JsonObject = {
-        "passed": totals.passed,
-        "failed": totals.failed,
-        "ignored": totals.ignored,
-        "result_lines": totals.result_lines,
-        "binaries": binaries.count,
+        "passed": None,
+        "failed": None,
+        "ignored": None,
+        "result_lines": None,
+        "binaries": None,
         "listed": len(names),
         "baseline": len(expected),
         "missing": len(missing),
@@ -305,11 +334,34 @@ def g3_tests(session: Session) -> GateResult:
         "missing_sample": _sample(missing),
         "added_sample": _sample(added),
         "names_file": "test-names.txt",
+        "ignored_listed": len(ignored_names),
+        "ignored_baseline": len(baseline.ignored_test_names),
+        "newly_ignored": len(newly_ignored),
+        "newly_ignored_sample": _sample(newly_ignored),
+        "unignored_bootstrap": list[JsonValue](unignored_bootstrap),
+        "ignored_names_file": "ignored-test-names.txt",
     }
 
-    errored = next((step for step in steps if step.error is not None), None)
-    if errored is not None:
-        return gate_result(gate, GateStatus.ERROR, steps, reason=step_reason(errored), details=details)
+    stopped = _before_running(steps, list_log, ignored_log, names, missing, newly_ignored, unignored_bootstrap)
+    if stopped is not None:
+        status, reason = stopped
+        return gate_result(gate, status, steps, reason=reason, details=details)
+
+    run = session.cargo("G3-test", "test", "--locked", "--no-fail-fast")
+    steps.append(run)
+    run_log = session.log(run)
+    totals = cargo_test_totals(run_log)
+    binaries = cargo_test_binaries(run_log)
+    details.update(
+        passed=totals.passed,
+        failed=totals.failed,
+        ignored=totals.ignored,
+        result_lines=totals.result_lines,
+        binaries=binaries.count,
+    )
+
+    if run.error is not None:
+        return gate_result(gate, GateStatus.ERROR, steps, reason=step_reason(run), details=details)
     if not run.ok:
         return gate_result(gate, GateStatus.FAIL, steps, reason=_test_run_reason(run, totals.failed), details=details)
     if binaries.count == 0:
@@ -330,15 +382,59 @@ def g3_tests(session: Session) -> GateResult:
             reason=f"テストのバイナリ {binaries.count} 個に対して、要約の行が {totals.result_lines} 行です",
             details=details,
         )
-    if not listing.ok:
-        return gate_result(gate, GateStatus.FAIL, steps, reason=step_reason(listing), details=details)
-    if not names:
-        return gate_result(gate, GateStatus.ERROR, steps, reason="テスト名の一覧を読めません", details=details)
-    if missing:
-        return gate_result(
-            gate, GateStatus.FAIL, steps, reason=f"基準のテストが {len(missing)} 件ありません（g3-missing.txt）", details=details
-        )
     return gate_result(gate, GateStatus.PASS, steps, details=details)
+
+
+def _before_running(
+    steps: Sequence[StepResult],
+    list_log: str,
+    ignored_log: str,
+    names: frozenset[str],
+    missing: Sequence[str],
+    newly_ignored: Sequence[str],
+    unignored_bootstrap: Sequence[str],
+) -> tuple[GateStatus, str] | None:
+    """テストを実行する前の確かめ（v0.3.0 の spec 決めること 6 の表の 2〜7）。当たれば（状態、理由）。"""
+    listings = steps[1:]
+    errored = next((step for step in listings if step.error is not None), None)
+    if errored is not None:
+        return GateStatus.ERROR, step_reason(errored)
+    failed = next((step for step in listings if not step.ok), None)
+    if failed is not None:
+        return GateStatus.FAIL, step_reason(failed)
+    if not names:
+        return GateStatus.ERROR, "テスト名の一覧を読めません"
+    for what, log in (("--list", list_log), ("--list --ignored", ignored_log)):
+        mismatch = _list_mismatch(log)
+        if mismatch is not None:
+            return GateStatus.ERROR, f"cargo test -- {what} の出力の読み取りが合いません（{mismatch}）"
+    if missing:
+        return GateStatus.FAIL, f"基準のテストが {len(missing)} 件ありません（g3-missing.txt）"
+    if newly_ignored:
+        return GateStatus.FAIL, f"基準で無視されていないテストが {len(newly_ignored)} 件、新しく無視されています（g3-newly-ignored.txt）"
+    if unignored_bootstrap:
+        return (
+            GateStatus.ERROR,
+            f"実行の対象になる bootstrap_* のテストが増えました（{', '.join(unignored_bootstrap)}）。"
+            "人の判断が要ります（メモリを使い果たし得るので実行しません）",
+        )
+    return None
+
+
+def _list_mismatch(log: str) -> str | None:
+    """一覧の見出しの数と最後の行の数が同じで 1 以上、最後の行の数の合計と名前の行の数が同じであることを確かめる。"""
+    headers = cargo_test_binaries(log).count
+    trailers = list_trailers(log)
+    items = sum(listed_test_counts(log).values())
+    if headers == 0 or headers != trailers.lines:
+        return f"テストのバイナリの見出し {headers} 個に対して、最後の行が {trailers.lines} 行です"
+    if trailers.total != items:
+        return f"最後の行の数の合計 {trailers.total} に対して、名前の行が {items} 行です"
+    return None
+
+
+def _is_bootstrap(name: str) -> bool:
+    return name.rsplit("::", 1)[-1].startswith(BOOTSTRAP_PREFIX)
 
 
 def _test_run_reason(run: StepResult, failed: int) -> str:
@@ -439,17 +535,64 @@ def _codes_text(values: Mapping[str, int]) -> str:
 
 
 def g6_self_lint(session: Session) -> GateResult:
+    """セルフホストの lint・fmt・テスト。テストはファイルごとのテスト名を基準と比べる（v0.3.0 の spec 決めること 7）。
+
+    確かめる順序: v0.2.1 と同じ手順の失敗 → 読み取りの確かめ → 基準の欠け。
+    """
     gate = GateId.G6
-    missing = _missing_fav(gate, session)
-    if missing is not None:
-        return missing
+    missing_fav = _missing_fav(gate, session)
+    if missing_fav is not None:
+        return missing_fav
     steps = [session.fav(f"G6-{label}", *args) for label, args in _G6_STEPS]
+    baseline = session.context.baseline.fav_test_names
     fav_tests: JsonObject = {}
-    for (label, _), step in zip(_G6_STEPS, steps, strict=True):
-        if label.startswith("test-"):
-            totals = fav_test_totals(session.log(step))
-            fav_tests[label.removeprefix("test-")] = {"passed": totals.passed, "failed": totals.failed}
-    return all_steps_gate(gate, steps, details={"fav_test": fav_tests})
+    names_by_file: dict[str, list[str]] = {}
+    unreadable: list[str] = []
+    missing_rows: list[str] = []
+    for (label, args), step in zip(_G6_STEPS, steps, strict=True):
+        if not label.startswith("test-"):
+            continue
+        path = args[-1]
+        log = session.log(step)
+        totals = fav_test_totals(log)
+        names = fav_test_names(log, path)
+        names_by_file[path] = sorted(names)
+        expected = baseline.get(path)
+        missing = [] if expected is None else sorted((Counter(expected) - Counter(names)).elements())
+        missing_rows.extend(f"{path}\t{name}" for name in missing)
+        fav_tests[label.removeprefix("test-")] = {
+            "passed": totals.passed,
+            "failed": totals.failed,
+            "listed": len(names),
+            "baseline": None if expected is None else len(expected),
+            "missing": None if expected is None else len(missing),
+        }
+        if totals.result_lines != 1:
+            unreadable.append(f"{path} の要約の行が {totals.result_lines} 行です")
+        elif len(names) != totals.passed + totals.failed:
+            unreadable.append(f"{path} のテストの行 {len(names)} 行に対して、要約の passed + failed が {totals.passed + totals.failed} です")
+        if expected is None:
+            unreadable.append(f"基準の .fav のテスト名の一覧に {path} がありません")
+
+    out = session.request.out_dir
+    # 手順が失敗しても、読めた分を書く（v0.3.0 の spec 決めること 7）
+    (out / "fav-test-names.json").write_text(
+        json.dumps(names_by_file, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
+    )
+    if missing_rows:
+        _write_lines(out / "g6-missing.txt", missing_rows)
+    details: JsonObject = {"fav_test": fav_tests}
+
+    result = all_steps_gate(gate, steps, details=details)
+    if result.status is not GateStatus.PASS:
+        return result
+    if unreadable:
+        return gate_result(gate, GateStatus.ERROR, steps, reason=f"fav test の出力の読み取りが合いません: {'; '.join(unreadable)}", details=details)
+    if missing_rows:
+        return gate_result(
+            gate, GateStatus.FAIL, steps, reason=f"基準の .fav のテストが {len(missing_rows)} 件ありません（g6-missing.txt）", details=details
+        )
+    return result
 
 
 def g7_wasm(session: Session) -> GateResult:

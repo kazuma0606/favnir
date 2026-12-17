@@ -16,7 +16,7 @@ import os
 import platform as platform_module
 import secrets
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -49,7 +49,7 @@ from dele.evaluator.workspace import (
     take_snapshot,
     validate_candidate,
 )
-from dele.paths import check_drive_letter, is_within, normalize, overlaps, resolve_path_arg
+from dele.paths import HomeGetter, check_drive_letter, is_within, normalize, overlaps, resolve_path_arg
 
 RESULT_FILE = "result.json"
 _PARTIAL_SUFFIX = ".tmp"
@@ -105,9 +105,9 @@ def prepare(options: EvalOptions, context: EvalContext) -> EvalRequest:
         raise ConfigError("--clean-builds と --rebuilds は 0 以上にしてください")
     if not options.timeout > 0:
         raise ConfigError("--timeout は 0 より大きくしてください")
-    candidate_path = _path_arg(options.candidate, what="--candidate", context=context)
-    target = _path_arg(options.target_dir, what="--target-dir", context=context)
-    out = _path_arg(options.out, what="--out", context=context)
+    candidate_path = path_arg(options.candidate, what="--candidate", cwd=context.cwd, home=context.home)
+    target = path_arg(options.target_dir, what="--target-dir", cwd=context.cwd, home=context.home)
+    out = path_arg(options.out, what="--out", cwd=context.cwd, home=context.home)
 
     candidate = validate_candidate(candidate_path, context.evaluator)
     for what, path in (("--target-dir", target), ("--out", out)):
@@ -118,14 +118,11 @@ def prepare(options: EvalOptions, context: EvalContext) -> EvalRequest:
             raise ConfigError(f"{what} が候補と重なっています（{what}: {path}、候補: {candidate.root}）")
     if overlaps(target, out):
         raise ConfigError(f"--target-dir と --out が重なっています（{target}、{out}）")
-    # Windows では名前だけのコマンドをカレントディレクトリからも探すので、候補が書ける場所から起動させない
-    cwd = normalize(context.cwd, what="カレントディレクトリ")
-    for what, path in (("--candidate", candidate.root), ("--target-dir", target), ("--out", out)):
-        if is_within(cwd, path):
-            raise ConfigError(f"カレントディレクトリが {what} の中にあります。別の場所から実行してください（{cwd}）")
-        for tool in _tool_paths(context.tools):
-            if is_within(tool, path):
-                raise ConfigError(f"ツールが {what} の中にあります: {tool}")
+    check_launch_location(
+        context.cwd,
+        tool_paths(_tool_commands(context.tools)),
+        (("--candidate", candidate.root), ("--target-dir", target), ("--out", out)),
+    )
     if target.exists() and not target.is_dir():
         raise ConfigError(f"--target-dir がディレクトリではありません: {target}")
     if out.exists() and (not out.is_dir() or any(out.iterdir())):
@@ -152,14 +149,32 @@ def prepare(options: EvalOptions, context: EvalContext) -> EvalRequest:
     )
 
 
-def _tool_paths(tools: Tools) -> list[Path]:
-    """絶対パスで指定したツールの実行ファイル（名前だけのものは除く）。"""
-    commands = [tools.cargo, tools.rustc, tools.wasm_pack, tools.git, *(() if tools.fav is None else (tools.fav,))]
+def _tool_commands(tools: Tools) -> list[tuple[str, ...]]:
+    return [tools.cargo, tools.rustc, tools.wasm_pack, tools.git, *(() if tools.fav is None else (tools.fav,))]
+
+
+def tool_paths(commands: Iterable[Sequence[str]]) -> list[Path]:
+    """絶対パスで指定したツールの実行ファイル（名前だけのものは除く）。事前検査と共有する。"""
     return [normalize(Path(command[0]), what="ツール") for command in commands if command and Path(command[0]).is_absolute()]
 
 
-def _path_arg(raw: str, *, what: str, context: EvalContext) -> Path:
-    path = resolve_path_arg(raw, base=context.cwd, home=context.home, what=what)
+def check_launch_location(cwd: Path, tools: Sequence[Path], areas: Sequence[tuple[str, Path]]) -> None:
+    """カレントディレクトリとツールが、候補などの場所（``areas`` の（引数の名前, パス））の中に無いことを確かめる。事前検査と共有する。
+
+    Windows では名前だけのコマンドをカレントディレクトリからも探すので、候補が書ける場所から起動させない。
+    """
+    normalized = normalize(cwd, what="カレントディレクトリ")
+    for what, path in areas:
+        if is_within(normalized, path):
+            raise ConfigError(f"カレントディレクトリが {what} の中にあります。別の場所から実行してください（{normalized}）")
+        for tool in tools:
+            if is_within(tool, path):
+                raise ConfigError(f"ツールが {what} の中にあります: {tool}")
+
+
+def path_arg(raw: str, *, what: str, cwd: Path, home: HomeGetter) -> Path:
+    """利用者が指定したパスを、カレントディレクトリ基準の正規化した絶対パスにする。事前検査と共有する。"""
+    path = resolve_path_arg(raw, base=cwd, home=home, what=what)
     check_drive_letter(path, what=what)
     return path
 
@@ -412,9 +427,12 @@ def _evaluator_info(context: EvalContext, env: dict[str, str]) -> JsonObject:
         "baseline": baseline.name,
         "baseline_commit": baseline.commit,
         "baseline_test_names": len(baseline.test_names),
+        "baseline_ignored_test_names": len(baseline.ignored_test_names),
+        "baseline_fav_test_names": sum(len(names) for names in baseline.fav_test_names.values()),
     }
     try:
-        watched = ("loop", baseline.test_names_path.relative_to(context.evaluator.root).as_posix())
+        lists = (baseline.test_names_path, baseline.ignored_test_names_path, baseline.fav_test_names_path)
+        watched = ("loop", *(path.relative_to(context.evaluator.root).as_posix() for path in lists))
         commit, dirty = evaluator_state(context.evaluator, watched=watched, git=context.tools.git, env=env)
     except (GitError, ValueError) as error:
         info["error"] = str(error)

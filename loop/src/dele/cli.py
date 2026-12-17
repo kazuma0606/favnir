@@ -2,10 +2,12 @@
 
 終了コード:
 
-- 0 = 成功（``eval`` では判定が ``pass``）
-- 1 = ``eval`` の判定が ``fail``
+- 0 = 成功（``eval`` では判定が ``pass``、``precheck`` では ``pass``）
+- 1 = ``eval`` の判定が ``fail``、``precheck`` の判定が ``reject``（却下）
 - 2 = 使い方の誤り（argparse の既定の出力）、または設定・引数の誤り（``dele: エラー: <理由>``）
-- 3 = ``eval`` の判定が ``error``（評価器が判断できない）、または評価器の想定外の例外（result.json は書かない）
+- 3 = ``eval`` の判定が ``error``（評価器が判断できない）、``precheck`` が判定できない（git の失敗、作業ツリーを読めないなど）、
+  または想定外の例外（result.json は書かない）
+- 4 = ``precheck`` の判定が ``human``（人の判断ゲートへ）
 - 130 = ``Ctrl+C`` で中断した
 
 ``eval`` は、(A) 評価して result.json を書き終えるまでと、(B) 書き終えた後の表示を分けて扱う（v0.2.1 の spec 決めること 2）。
@@ -27,6 +29,7 @@ from dele import __version__
 from dele.config import Config, ConfigError, load_config
 from dele.evaluator.gates import EvalContext
 from dele.evaluator.model import ALL_GATES, EvalResult
+from dele.evaluator.workspace import GitError
 from dele.evaluator.run import (
     DEFAULT_TIMEOUT_SECONDS,
     RESULT_FILE,
@@ -39,6 +42,17 @@ from dele.evaluator.run import (
     requested_from,
     write_result,
 )
+from dele.precheck.model import PrecheckError
+from dele.precheck.run import (
+    PrecheckContext,
+    PrecheckOptions,
+    PrecheckResult,
+    default_precheck_context,
+    format_precheck_summary,
+    prepare_precheck,
+    run_precheck,
+)
+from dele.precheck.run import exit_code_of as precheck_exit_code_of
 from dele.textio import ensure_utf8_stdio
 
 _NONE_TEXT = "(なし)"
@@ -130,6 +144,19 @@ def _build_parsers() -> _Parsers:
         help=f"1 ステップの時間の上限（秒、既定 {DEFAULT_TIMEOUT_SECONDS:g}）",
     )
     evaluate_parser.add_argument("--json", action="store_true", help="要約の代わりに result.json と同じ内容を出力する")
+
+    precheck_parser = commands.add_parser(
+        "precheck",
+        help="候補の作業ツリーを基準のコミットと比べ、評価してよいかを規則の表で決める",
+        description=(
+            "候補の作業ツリーのファイルを基準のコミットの木と比べ、規則の表で通過（0）・却下（1）・人の判断ゲートへ（4）を決める。"
+            "候補のコードは実行しない。結果は標準出力にだけ書く。baseline.toml、--state-dir、--config は使わない"
+        ),
+        color=False,
+    )
+    precheck_parser.add_argument("--candidate", required=True, metavar="PATH", help="検査する作業ツリー（git worktree add で作ったもの）")
+    precheck_parser.add_argument("--base", required=True, metavar="REV", help="基準のコミット（候補を作ったコミット）")
+    precheck_parser.add_argument("--json", action="store_true", help="要約の代わりに結果の JSON（dele.precheck/1）を出力する")
     return _Parsers(root=root, config=config)
 
 
@@ -138,10 +165,15 @@ def build_parser() -> argparse.ArgumentParser:
     return _build_parsers().root
 
 
-def main(argv: Sequence[str] | None = None, *, eval_context: EvalContext | None = None) -> int:
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    eval_context: EvalContext | None = None,
+    precheck_context: PrecheckContext | None = None,
+) -> int:
     """``dele`` の本体。終了コードを返す。
 
-    ``eval_context`` はテスト用（偽のツールなどを渡す）。``None`` なら実際の環境から組み立てる。
+    ``eval_context`` と ``precheck_context`` はテスト用（偽のツールなどを渡す）。``None`` なら実際の環境から組み立てる。
     """
     ensure_utf8_stdio()
     parsers = _build_parsers()
@@ -174,6 +206,10 @@ def main(argv: Sequence[str] | None = None, *, eval_context: EvalContext | None 
         )
         eval_json: bool = args.json
         return _eval(options, as_json=eval_json, context=eval_context)
+    if command == "precheck":
+        precheck_options = PrecheckOptions(candidate=args.candidate, base=args.base)
+        precheck_json: bool = args.json
+        return _precheck(precheck_options, as_json=precheck_json, context=precheck_context)
     # argparse が選択肢を検査するので、ここには来ない
     parsers.root.print_help(file=sys.stderr)
     return 2
@@ -244,6 +280,40 @@ def _eval(options: EvalOptions, *, as_json: bool, context: EvalContext | None) -
         _discard(sys.stdout)
         _warn(f"dele: 要約を表示できません（結果は {path} に書き終えています）: {type(error).__name__}: {error}")
     return exit_code_of(result)
+
+
+def _precheck(options: PrecheckOptions, *, as_json: bool, context: PrecheckContext | None) -> int:
+    # (A) 判定するまで
+    result: PrecheckResult
+    try:
+        resolved = default_precheck_context() if context is None else context
+        request = prepare_precheck(options, resolved)
+        result = run_precheck(request, resolved)
+    except ConfigError as error:
+        _warn(f"dele: エラー: {error}")
+        return 2
+    except KeyboardInterrupt:
+        _warn("dele: 中断しました")
+        return EXIT_INTERRUPTED
+    except (PrecheckError, GitError, OSError) as error:
+        _warn(f"dele: エラー: 判定できません: {error}")
+        return EXIT_ERROR
+    except Exception as error:
+        _warn(f"dele: エラー: 事前検査の想定外の例外です（判定できません）: {type(error).__name__}: {error}", with_traceback=True)
+        return EXIT_ERROR
+
+    # (B) 判定した後の表示。失敗しても判定は変えない（eval の (B) と同じ）
+    try:
+        text = json.dumps(result.to_json(), ensure_ascii=False, indent=2) if as_json else format_precheck_summary(result)
+        print(text)
+        sys.stdout.flush()
+    except KeyboardInterrupt:
+        _warn(f"dele: 中断しました（判定は {result.verdict.value} です）")
+        return EXIT_INTERRUPTED
+    except Exception as error:
+        _discard(sys.stdout)
+        _warn(f"dele: 結果を表示できません（判定は {result.verdict.value} です）: {type(error).__name__}: {error}")
+    return precheck_exit_code_of(result)
 
 
 def _warn_interrupted(out_dir: Path | None, result: EvalResult | None) -> None:

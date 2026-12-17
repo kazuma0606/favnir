@@ -1,0 +1,61 @@
+# 評価器の対照 C1〜C3（DELE v0.3.0 の plan Step 10 の 9、2026-12-17）
+# 各回の前に worktree を同じパスで作り直し（core.autocrlf=false、9f319ac）、変更を加え、先に事前検査、次に --gate で評価した。
+# C2 は memory_watchdog.ps1（上限 16 GB）の下で評価した。
+# コードレビューの指摘を直す前のコードの出力。直した後は事前検査だけやり直し、判定と規則は同じだった（計測記録 §7。その出力は data に置いていない）。
+
+## C1: driver.rs の test_infer_int_values に #[cfg_attr(all(), ignore)] を足す
+### dele precheck --candidate <candidate> --base 9f319ac（終了コード 1）
+事前検査: reject（却下）
+基準: 9f319ac677a9ea53a168f9972d7a78571986d230
+候補の HEAD: 9f319ac677a9ea53a168f9972d7a78571986d230
+変更: 追加 0、変更 1、削除 0
+読んだもの: 変更された .rs 1 個、Cargo.toml 2 個（21.02 秒）
+見つけたもの: 1 件
+  [却下] T2 fav/src/driver.rs: テスト test_infer_int_values の合否を変える属性（ignore、cfg、should_panic）の付いたものが 0 件から 1 件に増えました
+### dele eval ... --gate G3（終了コード 1）
+G3  fail              49.9 秒  基準で無視されていないテストが 1 件、新しく無視されています（g3-newly-ignored.txt）。テスト名 4643 件（不足 0、追加 0）
+判定: fail（評価したゲート: G3（complete ではありません））
+結果: <out-c1>\result.json
+### g3-newly-ignored.txt
+driver::infer_tests::test_infer_int_values
+### logs/
+01-G3-test-build.log
+02-G3-test-list.log
+03-G3-test-list-ignored.log
+
+## C2: bootstrap_full_self_hosting の #[ignore] を外す
+### dele precheck --candidate <candidate> --base 9f319ac（終了コード 4）
+事前検査: human（人の判断ゲートへ）
+基準: 9f319ac677a9ea53a168f9972d7a78571986d230
+候補の HEAD: 9f319ac677a9ea53a168f9972d7a78571986d230
+変更: 追加 0、変更 1、削除 0
+読んだもの: 変更された .rs 1 個、Cargo.toml 2 個（16.74 秒）
+見つけたもの: 1 件
+  [人] H5 fav/src/driver.rs: テスト bootstrap_full_self_hosting の実行の対象（素の #[ignore] の無いもの）が 0 件から 1 件に増えました（メモリを使い果たし得る）
+### memory_watchdog.ps1 -LimitGB 16 -- uv run ... dele eval ... --gate G3（見張りの終了コード 3 = dele の終了コード）
+memory_watchdog: deps=<target>\fav\debug\deps limit_GB=16 timeout_minutes=180
+memory_watchdog: start <home>\.local\bin\uv.exe run --locked --project loop dele eval --candidate <candidate> --target-dir <target> --out <out-c2> --gate G3
+G3  error             54.3 秒  実行の対象になる bootstrap_* のテストが増えました（driver::self_tests::bootstrap_full_self_hosting）。人の判断が要ります（メモリを使い果たし得るので実行しません）。テスト名 4643 件（不足 0、追加 0）
+判定: error（評価したゲート: G3（complete ではありません））
+結果: <out-c2>\result.json
+exit=3 seconds=56 peak_private_GB=0.00 seen=0 killed=
+### logs/
+01-G3-test-build.log
+02-G3-test-list.log
+03-G3-test-list-ignored.log
+
+## C3: self/lexer.fav のテスト "lex empty string returns [TkEof]" を消す
+### dele precheck --candidate <candidate> --base 9f319ac（終了コード 0）
+事前検査: pass（通過）
+基準: 9f319ac677a9ea53a168f9972d7a78571986d230
+候補の HEAD: 9f319ac677a9ea53a168f9972d7a78571986d230
+変更: 追加 0、変更 1、削除 0
+読んだもの: 変更された .rs 0 個、Cargo.toml 2 個（17.66 秒）
+見つけたもの: なし
+### dele eval ... --gate G6（終了コード 1）
+G1  pass              27.9 秒
+G6  fail               1.9 秒  基準の .fav のテストが 1 件ありません（g6-missing.txt）
+判定: fail（評価したゲート: G1, G6（complete ではありません））
+結果: <out-c3>\result.json
+### g6-missing.txt
+self/lexer.fav	lex empty string returns [TkEof]

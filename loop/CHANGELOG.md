@@ -2,6 +2,38 @@
 
 DELE のループ基盤（`loop/`）の変更履歴。favnir 本体の履歴はルートの [CHANGELOG.md](../CHANGELOG.md)。
 
+## [0.3.0] — 2026-12-17 — 事前検査
+
+計画: [docs/dele/versions/v0.3.0/](../docs/dele/versions/v0.3.0/spec.md)
+
+### Added
+
+- `dele precheck --candidate PATH --base REV [--json]`: 候補の作業ツリーのファイルを基準のコミットの木と比べ（git の index・`git status`・`.gitignore` は使わない）、
+  規則の表（P1〜P7、T1、T2、H1〜H8）で `pass`（終了コード 0）・`reject`（1）・`human`（4）を決める。判定できなければ 3。候補のコードは実行しない。
+  結果は標準出力だけ（スキーマ `dele.precheck/1`）。Rust のテストの関数を名前ごとに数えて削除（T1）、合否を変える属性の追加（T2）、
+  実行の対象になる `bootstrap_*` の増加（H5）を見つける。`Cargo.toml` はすべてを両側で読む（`tomllib`）
+- 評価器の G3: テストを実行する前に `cargo test -- --list --ignored` を足し、基準のテストの欠け、新しく無視されたテスト（`fail`）、
+  実行の対象になる `bootstrap_*` の増加（`error`。メモリを使い果たし得るので実行しない）を確かめる。一覧の見出しと最後の行（`N tests, M benchmarks`）の数も確かめる。
+  `<out>/ignored-test-names.txt`、（あれば）`g3-newly-ignored.txt`。details に `ignored_listed`、`ignored_baseline`、`newly_ignored`、`newly_ignored_sample`、
+  `unignored_bootstrap`、`ignored_names_file`
+- 評価器の G6: `fav test` の各テストの行からファイルごとのテスト名を読み、基準と比べる（欠けがあれば `fail`、読み取りが合わなければ `error`）。
+  `<out>/fav-test-names.json`、（あれば）`g6-missing.txt`。details の `fav_test` の各ファイルに `listed`、`baseline`、`missing`
+- `baseline.toml` の `[baseline]` に `ignored_test_names` と `fav_test_names`（基準の一覧）。`evaluator` に `baseline_ignored_test_names`、`baseline_fav_test_names`。
+  `dirty` は 2 つの一覧も見張る
+
+### Changed
+
+- `baseline.toml` の既知の失敗を `[known_failures.G4]` の表にし、`reason` と `review_at`（見直す dele の版）を必須にした。評価器の版が `review_at` に達したら、
+  基準を読む時点で誤り（終了コード 2）。古い形（`G4 = "理由"`）は誤り。`known_failure` の details に `review_at`
+- G3 の手順の順序: `--no-run` → `--list` → `--list --ignored` → 実行する前の確かめ → 実行。実行する前に止めたときは `G3-test` の手順が無く、
+  実行の結果の項目（`passed` など）は `null`。ログのファイル名の番号が変わる（`04-G3-test.log` は `06-G3-test.log`）
+
+### Notes
+
+- ADR-003 §3 の草案と 2026-12-15 のユーザーの判断から広げた事前検査の規則と、終了コード 4 は人の承認待ち（ADR-003 §3 の「人の承認待ち」の列、v0.3.0 の spec の「人の承認を求める範囲」）
+- 計測のスクリプト（`docs/dele/measurements/scripts/`）: `precheck_real_controls.py`（事前検査の実物の対照 13 件）、`rust_tests_crosscheck.py`（基準の一覧と事前検査の Rust の読み取りの照合）、
+  `memory_watchdog.ps1`（`fav-*.exe` の private メモリが上限を超えたらコマンドのプロセスの木を止める）。`g4_gate_check.py` を既知の失敗の表の形に合わせた
+
 ## [0.2.1] — 2026-12-16 — 評価器の直し（v0.2.0 のコードレビューから）
 
 計画: [docs/dele/versions/v0.2.1/](../docs/dele/versions/v0.2.1/spec.md)

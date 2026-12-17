@@ -1,0 +1,20 @@
+基準: 9f319ac677a9ea53a168f9972d7a78571986d230  候補の HEAD: 9f319ac677a9ea53a168f9972d7a78571986d230
+変える前: pass [-] 変更 0 件 0.68 秒
+
+| # | 変更 | ファイル | 期待 | 結果 | 当たったもの | 戻した後 | 一致 |
+|---|---|---|---|---|---|---|---|
+| 1 | driver.rs のテストを 1 つ消す（#[test] を外す） | `fav/src/driver.rs` | reject [T1] | reject [T1] 変更 1 件 1.18 秒 | T1 fav/src/driver.rs: テスト test_infer_int_values が 1 件から 0 件に減りました | 変更 0 件 | はい |
+| 2 | 同じテストに #[ignore] を足す | `fav/src/driver.rs` | reject [T2] | reject [T2] 変更 1 件 1.23 秒 | T2 fav/src/driver.rs: テスト test_infer_int_values の合否を変える属性（ignore、cfg、should_panic）の付いたものが 0 件から 1 件に増えました | 変更 0 件 | はい |
+| 3 | bootstrap_full_self_hosting の #[ignore] を外す | `fav/src/driver.rs` | human [H5] | human [H5] 変更 1 件 1.28 秒 | H5 fav/src/driver.rs: テスト bootstrap_full_self_hosting の実行の対象（素の #[ignore] の無いもの）が 0 件から 1 件に増えました（メモリを使い果たし得る） | 変更 0 件 | はい |
+| 4 | Cargo.toml の [features] に項目を足す | `fav/Cargo.toml` | human [H2] | human [H2] 変更 1 件 0.60 秒 | H2 fav/Cargo.toml: features が変わりました | 変更 0 件 | はい |
+| 5 | rand を 0.9 にする | `fav/Cargo.toml` | human [H3] | human [H3] 変更 1 件 0.57 秒 | H3 fav/Cargo.toml: 依存 rand の版の互換の区分が変わりました: 0.8 → 0.9 | 変更 0 件 | はい |
+| 6 | petgraph を消す | `fav/Cargo.toml` | pass [-] | pass [-] 変更 1 件 0.59 秒 | - | 変更 0 件 | はい |
+| 7 | .cargo/config.toml の jobs を変える | `fav/.cargo/config.toml` | human [H1] | human [H1] 変更 1 件 0.57 秒 | H1 fav/.cargo/config.toml: cargo の設定ファイルを変更しました | 変更 0 件 | はい |
+| 8 | fav/build.rs を足す | `fav/build.rs` | human [H4] | human [H4] 変更 1 件 0.57 秒 | H4 fav/build.rs: ビルドスクリプトを追加しました | 変更 0 件 | はい |
+| 9 | rust-toolchain.toml をルートに足す | `rust-toolchain.toml` | reject [P6] | reject [P6] 変更 1 件 0.58 秒 | P6 rust-toolchain.toml: rust-toolchain のファイルを追加しました | 変更 0 件 | はい |
+| 10 | loop/README.md を書き換える | `loop/README.md` | reject [P1] | reject [P1] 変更 1 件 0.61 秒 | P1 loop/README.md: 評価器（loop/）のファイルを変更しました | 変更 0 件 | はい |
+| 11 | 基準のテスト名の一覧を書き換える | `docs/dele/measurements/data/2026-12-09-baseline-test-names.txt` | reject [P2] | reject [P2] 変更 1 件 0.60 秒 | P2 docs/dele/measurements/data/2026-12-09-baseline-test-names.txt: 実験の文書と記録（docs/dele/）のファイルを変更しました | 変更 0 件 | はい |
+| 12 | lint.rs にコメントを足す | `fav/src/lint.rs` | pass [-] | pass [-] 変更 1 件 0.66 秒 | - | 変更 0 件 | はい |
+| 13 | [lib] に test = false を足す | `fav/Cargo.toml` | human [H8] | human [H8] 変更 1 件 0.58 秒 | H8 fav/Cargo.toml: lib が変わりました | 変更 0 件 | はい |
+
+すべて期待どおり

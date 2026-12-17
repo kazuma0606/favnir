@@ -1,0 +1,10 @@
+# メモリの見張りが止められることの確かめ（DELE v0.3.0 の plan Step 10 の 8、2026-12-17。コードレビューの後の最終のコードと見張りでやり直したもの）
+# 基準の worktree を、C2 と同じ形で、上限 0.05 GB の見張りの下で評価した。見張りの終了コード: 99
+# コマンド: powershell -NoProfile -File docs/dele/measurements/scripts/memory_watchdog.ps1 -TargetDir "<work>/target" -LimitGB 0.05 -- uv run --locked --project loop dele eval --candidate "<work>/wt" --target-dir "<work>/target" --out "<work>/out-watchdog" --gate G3
+# 止めた後の out のログ: 01-G3-test-build.log 02-G3-test-list.log 03-G3-test-list-ignored.log 04-G3-test.log（result.json は無い）。cargo・fav-*・uv・python のプロセスは残っていなかった
+# 最後の行の exit= は見張りが起動したコマンド（uv）の終了コード、kill_exit= は taskkill の終了コード（0 は止められた）
+# 1 回目（コードレビューの前の見張り。kill_exit が無い版）も同じく止めた: exit=1 seconds=9 peak_private_GB=0.07 seen=1 killed=memory
+
+memory_watchdog: deps=<work>\target\fav\debug\deps limit_GB=0.05 timeout_minutes=180
+memory_watchdog: start <home>\.local\bin\uv.exe run --locked --project loop dele eval --candidate <work>/wt --target-dir <work>/target --out <work>/out-watchdog --gate G3
+exit=1 seconds=9 peak_private_GB=0.05 seen=1 killed=memory kill_exit=0

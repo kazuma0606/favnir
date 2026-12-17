@@ -12,7 +12,6 @@ import dataclasses
 import sys
 
 import dele.evaluator.gates as gates
-from dele.evaluator.baseline import load_baseline, packaged_baseline_path
 from dele.evaluator.model import GateId
 from dele.evaluator.run import EvalOptions, default_eval_context, evaluate, prepare
 
@@ -26,10 +25,10 @@ CASES = (
 def main() -> int:
     candidate, target, out_prefix = sys.argv[1:4]
     context = default_eval_context()
-    text = packaged_baseline_path().read_text(encoding="utf-8")
-    # G4 を既知の失敗にしない基準（この確認のためだけ）
-    lines = [line for line in text.splitlines() if not line.startswith("G4 = ")]
-    context = dataclasses.replace(context, baseline=load_baseline(context.evaluator.root, toml_text="\n".join(lines) + "\n"))
+    # G4 を既知の失敗にしない基準（この確認のためだけ）。v0.3.0 で既知の失敗を表の形にしたので、読んだ基準から外す
+    baseline = context.baseline
+    known = {gate: failure for gate, failure in baseline.known_failures.items() if gate is not GateId.G4}
+    context = dataclasses.replace(context, baseline=dataclasses.replace(baseline, known_failures=known))
     ok = True
     for label, name, expected in CASES:
         gates.BOOTSTRAP_TEST = name

@@ -85,8 +85,18 @@ class GitHelper:
 # 評価器のチェックアウトの役をする一時的なリポジトリに置くファイル
 BASELINE_NAMES = ("tests::alpha", "tests::beta", "tests::gamma")
 BASELINE_NAMES_PATH = "docs/dele/measurements/data/names.txt"
+# 基準の無視されたテスト名（BASELINE_NAMES のうち、無視されているもの）
+BASELINE_IGNORED = ("tests::gamma",)
+BASELINE_IGNORED_PATH = "docs/dele/measurements/data/ignored.txt"
+# 基準の .fav のテスト名（G6 の 5 つのファイル）
+BASELINE_FAV_NAMES: Mapping[str, tuple[str, ...]] = {
+    f"self/{name}.fav": (f"{name} one", f"{name} two") for name in ("checker", "compiler", "codegen", "lexer", "parser")
+}
+BASELINE_FAV_PATH = "docs/dele/measurements/data/fav.json"
 REPO_FILES: Mapping[str, str] = {
     BASELINE_NAMES_PATH: "".join(f"{name}\n" for name in BASELINE_NAMES),
+    BASELINE_IGNORED_PATH: "".join(f"{name}\n" for name in BASELINE_IGNORED),
+    BASELINE_FAV_PATH: json.dumps({key: list(value) for key, value in BASELINE_FAV_NAMES.items()}, ensure_ascii=False),
     "fav/Cargo.lock": '[[package]]\nname = "a"\n\n[[package]]\nname = "b"\n',
     "fav/src/lint.rs": "// lint\n",
     "fav/tmp/gen.csv": "a,b\n",
@@ -112,16 +122,22 @@ def replace_result_with(monkeypatch: pytest.MonkeyPatch, action: Callable[[Repla
     monkeypatch.setattr(os, "replace", replace)
 
 
-def baseline_toml(*, known_failures: Mapping[str, str] | None = None, e0024: int = 2) -> str:
-    """一時的なリポジトリ用の ``baseline.toml`` の中身。"""
+def baseline_toml(*, known_failures: Mapping[str, str] | None = None, review_at: str = "0.7.0", e0024: int = 2) -> str:
+    """一時的なリポジトリ用の ``baseline.toml`` の中身。既知の失敗（ゲート → 理由）の見直しの時期はどれも ``review_at``。"""
     lines = [
         "[baseline]",
         'name = "test"',
         'commit = "0123456789abcdef0123456789abcdef01234567"',
         f'test_names = "{BASELINE_NAMES_PATH}"',
+        f'ignored_test_names = "{BASELINE_IGNORED_PATH}"',
+        f'fav_test_names = "{BASELINE_FAV_PATH}"',
         "",
         "[known_failures]",
-        *(f'{gate} = "{reason}"' for gate, reason in (known_failures or {}).items()),
+        *(
+            line
+            for gate, reason in (known_failures or {}).items()
+            for line in (f"[known_failures.{gate}]", f'reason = "{reason}"', f'review_at = "{review_at}"')
+        ),
         "",
         "[g5.known_errors]",
         f"E0024 = {e0024}",
@@ -152,8 +168,22 @@ def fav_check_errors(count: int, code: str = "E0024") -> str:
     return "self/compiler.fav: no errors found\n" + f"error[{code}]: x\n" * count + f"error: {count} type state mismatch(es) ({code})\n"
 
 
-def list_output(names: tuple[str, ...] | list[str]) -> str:
-    return "".join(f"{name}: test\n" for name in names) + f"\n{len(names)} tests, 0 benchmarks\n"
+def list_output(names: tuple[str, ...] | list[str], *, binary: str = "fav-test.exe") -> str:
+    """``cargo test -- --list`` の出力（テストのバイナリ 1 個の見出し、名前の行、最後の行）。"""
+    trailer = "1 test" if len(names) == 1 else f"{len(names)} tests"
+    return (
+        f"     Running unittests src\\main.rs (target\\debug\\deps\\{binary})\n"
+        + "".join(f"{name}: test\n" for name in names)
+        + f"\n{trailer}, 0 benchmarks\n"
+    )
+
+
+def fav_test_output(path: str, names: tuple[str, ...] | list[str], *, failed: tuple[str, ...] = ()) -> str:
+    """``fav test <path>`` の出力（各テストの行と要約の行）。``failed`` の名前は FAIL の行にする。"""
+    lines = [f"{'FAIL' if name in failed else 'PASS'}  {name} ({path})  (1ms)\n" for name in names]
+    failures = sum(1 for name in names if name in failed)
+    status = "ok" if failures == 0 else "FAILED"
+    return "".join(lines) + f"\ntest result: {status}. {len(names) - failures} passed; {failures} failed; 0 filtered; finished in 1ms\n"
 
 
 @dataclass
@@ -173,10 +203,11 @@ class FakeScenario:
         scenario.set("cargo:version", output="cargo 0.0.0-fake\n")
         scenario.set("cargo:test_run", output=cargo_test_run(3, ignored=1))
         scenario.set("cargo:test_list", output=list_output(BASELINE_NAMES))
+        scenario.set("cargo:test_list_ignored", output=list_output(BASELINE_IGNORED))
         scenario.set("cargo:bootstrap", output="test driver::self_tests::bootstrap_full_self_hosting ... ok\n" + cargo_test_result(1))
         scenario.set("fav:check-compiler-default", exit=1, output=fav_check_errors(2))
-        for name in ("checker", "compiler", "codegen", "lexer", "parser"):
-            scenario.set(f"fav:test-{name}", output="test result: ok. 4 passed; 0 failed; 0 filtered; finished in 1ms\n")
+        for fav_path, names in BASELINE_FAV_NAMES.items():
+            scenario.set(f"fav:test-{Path(fav_path).stem}", output=fav_test_output(fav_path, names))
         scenario.set("wasm-pack:version", output="wasm-pack 0.0.0-fake\n")
         return scenario
 

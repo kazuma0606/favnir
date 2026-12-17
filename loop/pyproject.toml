@@ -1,6 +1,6 @@
 [project]
 name = "dele"
-version = "0.2.1"
+version = "0.3.0"
 description = "DELE (Durable Evolutionary Loop Engineering) — FAVNIR を改善対象にした自律ループ基盤"
 readme = "README.md"
 requires-python = ">=3.14,<3.15"

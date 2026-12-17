@@ -17,6 +17,8 @@ _CARGO_TEST_RESULT = re.compile(
 _LIST_ITEM = re.compile(r"^([A-Za-z_][A-Za-z0-9_#]*(?:::[A-Za-z_][A-Za-z0-9_#]*)*): (?:test|bench)$", re.MULTILINE)
 # ドキュメントテストは「src/lib.rs - path::to::item (line 12)」の形
 _LIST_DOCTEST = re.compile(r"^(\S[^\n]* - [^\n]* \(line \d+\)): test$", re.MULTILINE)
+# `--list` の各テストのバイナリの最後の行（libtest。1 件なら単数形）
+_LIST_TRAILER = re.compile(r"^(\d+) tests?, (\d+) benchmarks?$", re.MULTILINE)
 # rustc と fav の診断の行
 _ERROR_CODE = re.compile(r"^error\[(E\d{4})\]", re.MULTILINE)
 # fav test の要約の行
@@ -62,9 +64,30 @@ def cargo_test_totals(text: str) -> CargoTestTotals:
 
 def listed_test_names(text: str) -> frozenset[str]:
     """``cargo test -- --list`` の出力から、テストとベンチマークの名前の集合を返す（重複は除く）。"""
-    names = {match.group(1) for match in _LIST_ITEM.finditer(text)}
-    names.update(match.group(1) for match in _LIST_DOCTEST.finditer(text))
-    return frozenset(names)
+    return frozenset(listed_test_counts(text))
+
+
+def listed_test_counts(text: str) -> Counter[str]:
+    """``cargo test -- --list`` の出力の、名前ごとの行の数（同じ名前が別のバイナリにあれば 2 以上）。"""
+    counts = Counter(match.group(1) for match in _LIST_ITEM.finditer(text))
+    counts.update(match.group(1) for match in _LIST_DOCTEST.finditer(text))
+    return counts
+
+
+@dataclass(frozen=True)
+class ListTrailers:
+    """``--list`` の最後の行（``N tests, M benchmarks``）の数と、その合計（テストとベンチマーク）。"""
+
+    lines: int
+    total: int
+
+
+def list_trailers(text: str) -> ListTrailers:
+    lines = total = 0
+    for match in _LIST_TRAILER.finditer(text):
+        lines += 1
+        total += int(match.group(1)) + int(match.group(2))
+    return ListTrailers(lines=lines, total=total)
 
 
 def has_passed(text: str, name: str) -> bool:
@@ -75,6 +98,15 @@ def has_passed(text: str, name: str) -> bool:
 def error_codes(text: str) -> dict[str, int]:
     """行頭の ``error[Exxxx]`` をエラーコードごとに数える。"""
     return dict(Counter(match.group(1) for match in _ERROR_CODE.finditer(text)))
+
+
+def fav_test_names(text: str, path: str) -> list[str]:
+    """``fav test <path>`` の各テストの行（``PASS  <名前> (<path>)  (<n>ms)``・``FAIL  …``）から、名前を出てきた順に返す。
+
+    ``<path>`` は引数と同じ文字列なので、行の終わりから `` (<path>)  (<n>ms)`` を取り除いた残りを名前にする（名前に括弧があっても読める）。
+    """
+    pattern = re.compile(rf"^(?:PASS|FAIL)  (.+) \({re.escape(path)}\)  \(\d+ms\)$", re.MULTILINE)
+    return [match.group(1) for match in pattern.finditer(text)]
 
 
 def fav_test_totals(text: str) -> FavTestTotals:

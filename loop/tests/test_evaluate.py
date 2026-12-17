@@ -11,13 +11,19 @@ from typing import Any
 
 import pytest
 from support import (
+    BASELINE_FAV_NAMES,
+    BASELINE_FAV_PATH,
+    BASELINE_IGNORED,
+    BASELINE_IGNORED_PATH,
     BASELINE_NAMES,
+    BASELINE_NAMES_PATH,
     EvalSetup,
     GitHelper,
     baseline_toml,
     cargo_test_result,
     cargo_test_run,
     fav_check_errors,
+    fav_test_output,
     list_output,
 )
 
@@ -74,9 +80,14 @@ def test_all_gates_pass(eval_setup: EvalSetup) -> None:
     g3 = gate(result, GateId.G3).details
     assert (g3["listed"], g3["baseline"], g3["missing"], g3["added"], g3["ignored"]) == (3, 3, 0, 0, 1)
     assert (eval_setup.out / "test-names.txt").read_text(encoding="utf-8") == "".join(f"{n}\n" for n in sorted(BASELINE_NAMES))
+    assert (g3["ignored_listed"], g3["ignored_baseline"], g3["newly_ignored"], g3["unignored_bootstrap"]) == (1, 1, 0, [])
+    assert (eval_setup.out / "ignored-test-names.txt").read_text(encoding="utf-8") == "".join(f"{n}\n" for n in BASELINE_IGNORED)
     assert gate(result, GateId.G6).details["fav_test"] == {
-        name: {"passed": 4, "failed": 0} for name in ("checker", "compiler", "codegen", "lexer", "parser")
+        name: {"passed": 2, "failed": 0, "listed": 2, "baseline": 2, "missing": 0}
+        for name in ("checker", "compiler", "codegen", "lexer", "parser")
     }
+    fav_names = json.loads((eval_setup.out / "fav-test-names.json").read_text(encoding="utf-8"))
+    assert fav_names == {path: sorted(names) for path, names in BASELINE_FAV_NAMES.items()}
 
 
 def test_commands_run_where_the_spec_says(eval_setup: EvalSetup) -> None:
@@ -159,6 +170,9 @@ def test_g3_fails_when_a_baseline_test_is_missing(eval_setup: EvalSetup) -> None
     assert (eval_setup.out / "g3-added.txt").read_text(encoding="utf-8") == "tests::new_one\n"
     assert result.verdict is Verdict.FAIL
     assert exit_code_of(result) == 1
+    # v0.3.0: 基準の欠けはテストを実行する前に確かめる
+    assert [step.name for step in g3.steps] == ["G3-test-build", "G3-test-list", "G3-test-list-ignored"]
+    assert g3.details["passed"] is None
 
 
 def test_g3_fails_on_a_failing_test(eval_setup: EvalSetup) -> None:
@@ -228,6 +242,7 @@ def test_known_failure_is_not_run(eval_setup: EvalSetup) -> None:
     assert g4.status is GateStatus.KNOWN_FAILURE
     assert g4.steps == ()
     assert g4.reason is not None and "メモリを使い果たす" in g4.reason
+    assert g4.details == {"review_at": "0.7.0"}
     assert not any(call["key"] == "bootstrap" for call in eval_setup.scenario.calls())
     assert result.verdict is Verdict.PASS
     assert result.complete
@@ -771,6 +786,7 @@ def test_g3_fails_when_listing_fails(eval_setup: EvalSetup) -> None:
 
     assert g3.status is GateStatus.FAIL
     assert g3.reason == "G3-test-list: 終了コード 1"
+    assert not ran_tests(eval_setup)  # v0.3.0: 一覧の手順の失敗でもテストを実行しない
 
 
 def test_cargo_terminal_output_is_neither_quiet_nor_verbose(eval_setup: EvalSetup) -> None:
@@ -783,7 +799,7 @@ def test_cargo_terminal_output_is_neither_quiet_nor_verbose(eval_setup: EvalSetu
     run_eval(eval_setup, gates=(GateId.G1, GateId.G3))
 
     cargo_calls = [call for call in eval_setup.scenario.calls() if call["tool"] == "cargo" and call["key"] != "version"]
-    assert {call["key"] for call in cargo_calls} == {"build", "test_no_run", "test_run", "test_list"}
+    assert {call["key"] for call in cargo_calls} == {"build", "test_no_run", "test_run", "test_list", "test_list_ignored"}
     for call in cargo_calls:
         assert call["env"] == expected
 
@@ -960,3 +976,204 @@ def test_before_snapshot_is_the_first_git_on_the_candidate(eval_setup: EvalSetup
     on_candidate = [argv for argv in argvs if work_tree in argv]
     assert "status" in on_candidate[0]
     assert any("rev-parse" in argv for argv in on_candidate[1:])
+
+
+# --- v0.3.0: G3 の無視されたテストと実行する前の確かめ（spec 決めること 6） ---
+
+
+def ran_tests(setup: EvalSetup) -> bool:
+    """G3 がテストを実行したか（偽の cargo の呼び出しに test_run があるか）。"""
+    return any(call["tool"] == "cargo" and call["key"] == "test_run" for call in setup.scenario.calls())
+
+
+def g3_only(setup: EvalSetup, *, timeout: float | None = None) -> GateResult:
+    result = run_eval(setup, gates=(GateId.G3,)) if timeout is None else run_eval(setup, gates=(GateId.G3,), timeout=timeout)
+    return gate(result, GateId.G3)
+
+
+def test_g3_newly_ignored_tests_fail_without_running(eval_setup: EvalSetup) -> None:
+    eval_setup.scenario.set("cargo:test_list_ignored", output=list_output(["tests::alpha", *BASELINE_IGNORED]))
+
+    g3 = g3_only(eval_setup)
+
+    assert g3.status is GateStatus.FAIL
+    assert g3.reason is not None and "新しく無視されています" in g3.reason
+    assert (g3.details["newly_ignored"], g3.details["newly_ignored_sample"], g3.details["missing"]) == (1, ["tests::alpha"], 0)
+    assert (eval_setup.out / "g3-newly-ignored.txt").read_text(encoding="utf-8") == "tests::alpha\n"
+    # 実行の前に止めても、2 つの一覧のファイルは書く
+    assert (eval_setup.out / "ignored-test-names.txt").read_text(encoding="utf-8") == "tests::alpha\ntests::gamma\n"
+    assert (eval_setup.out / "test-names.txt").exists()
+    assert [step.name for step in g3.steps] == ["G3-test-build", "G3-test-list", "G3-test-list-ignored"]
+    assert all(g3.details[key] is None for key in ("passed", "failed", "ignored", "result_lines", "binaries"))
+    assert not ran_tests(eval_setup)
+
+
+def test_g3_new_tests_that_are_ignored_also_fail(eval_setup: EvalSetup) -> None:
+    eval_setup.scenario.set("cargo:test_list", output=list_output([*BASELINE_NAMES, "tests::brand_new"]))
+    eval_setup.scenario.set("cargo:test_list_ignored", output=list_output([*BASELINE_IGNORED, "tests::brand_new"]))
+
+    g3 = g3_only(eval_setup)
+
+    assert (g3.status, g3.details["newly_ignored"], g3.details["added"]) == (GateStatus.FAIL, 1, 1)
+
+
+def test_g3_missing_baseline_tests_are_reported_before_newly_ignored_ones(eval_setup: EvalSetup) -> None:
+    eval_setup.scenario.set("cargo:test_list", output=list_output(BASELINE_NAMES[1:]))
+    eval_setup.scenario.set("cargo:test_list_ignored", output=list_output(["tests::beta", *BASELINE_IGNORED]))
+
+    g3 = g3_only(eval_setup)
+
+    assert g3.status is GateStatus.FAIL
+    assert g3.reason is not None and "基準のテストが 1 件ありません" in g3.reason
+    assert g3.details["newly_ignored"] == 1
+    assert not ran_tests(eval_setup)
+
+
+def test_g3_unignoring_the_baseline_ignored_test_still_passes(eval_setup: EvalSetup) -> None:
+    eval_setup.scenario.set("cargo:test_list_ignored", output=list_output([]))
+
+    g3 = g3_only(eval_setup)
+
+    assert (g3.status, g3.details["ignored_listed"], g3.details["unignored_bootstrap"]) == (GateStatus.PASS, 0, [])
+    assert (eval_setup.out / "ignored-test-names.txt").read_text(encoding="utf-8") == ""
+
+
+def test_g3_stops_before_running_a_new_bootstrap_test(eval_setup: EvalSetup) -> None:
+    # 基準に無い bootstrap_* を、無視せずに足した
+    eval_setup.scenario.set("cargo:test_list", output=list_output([*BASELINE_NAMES, "driver::self_tests::bootstrap_new"]))
+
+    g3 = g3_only(eval_setup)
+
+    assert g3.status is GateStatus.ERROR
+    assert g3.reason is not None and "人の判断が要ります" in g3.reason
+    assert g3.details["unignored_bootstrap"] == ["driver::self_tests::bootstrap_new"]
+    assert not ran_tests(eval_setup)
+
+
+def test_g3_counts_a_name_in_two_binaries_as_running_if_either_is_not_ignored(eval_setup: EvalSetup) -> None:
+    # 基準で無視されていた bootstrap_* が 2 つのバイナリにあり、片方だけ #[ignore] を外した
+    lists = "docs/dele/measurements/data"
+    names = [*BASELINE_NAMES, "a::bootstrap_twice"]
+    ignored = [*BASELINE_IGNORED, "a::bootstrap_twice"]
+    (eval_setup.repo / lists / "names-twice.txt").write_text("".join(f"{name}\n" for name in names), encoding="utf-8")
+    (eval_setup.repo / lists / "ignored-twice.txt").write_text("".join(f"{name}\n" for name in ignored), encoding="utf-8")
+    baseline_text = (
+        baseline_toml()
+        .replace(f'test_names = "{BASELINE_NAMES_PATH}"', f'test_names = "{lists}/names-twice.txt"')
+        .replace(f'ignored_test_names = "{BASELINE_IGNORED_PATH}"', f'ignored_test_names = "{lists}/ignored-twice.txt"')
+    )
+    eval_setup.scenario.set("cargo:test_list", output=list_output(names) + list_output(["a::bootstrap_twice"], binary="other.exe"))
+    eval_setup.scenario.set("cargo:test_list_ignored", output=list_output(ignored) + list_output([], binary="other.exe"))
+
+    g3 = gate(run_eval(eval_setup, baseline_text=baseline_text, gates=(GateId.G3,)), GateId.G3)
+
+    assert (g3.status, g3.details["newly_ignored"], g3.details["unignored_bootstrap"]) == (GateStatus.ERROR, 0, ["a::bootstrap_twice"])
+    assert not ran_tests(eval_setup)
+
+
+def test_g3_bootstrap_tests_that_already_ran_in_the_baseline_are_not_stopped(eval_setup: EvalSetup) -> None:
+    names_path = "docs/dele/measurements/data/names-with-bootstrap.txt"
+    names = [*BASELINE_NAMES, "driver::self_tests::bootstrap_c2_artifact_roundtrip"]
+    (eval_setup.repo / names_path).write_text("".join(f"{name}\n" for name in names), encoding="utf-8")
+    eval_setup.scenario.set("cargo:test_list", output=list_output(names))
+    baseline_text = baseline_toml().replace(f'test_names = "{BASELINE_NAMES_PATH}"', f'test_names = "{names_path}"')
+
+    g3 = gate(run_eval(eval_setup, baseline_text=baseline_text, gates=(GateId.G3,)), GateId.G3)
+
+    assert (g3.status, g3.details["unignored_bootstrap"]) == (GateStatus.PASS, [])
+    assert ran_tests(eval_setup)
+
+
+@pytest.mark.parametrize(
+    ("key", "behavior", "status"),
+    [
+        ("cargo:test_list_ignored", {"exit": 1, "output": list_output(BASELINE_IGNORED)}, GateStatus.FAIL),
+        ("cargo:test_list_ignored", {"sleep": 30}, GateStatus.FAIL),  # 時間切れ（v0.2.1 の実行の手順と同じく fail）
+        # 見出しが無い（形が違う）
+        ("cargo:test_list", {"output": "".join(f"{name}: test\n" for name in BASELINE_NAMES) + "\n3 tests, 0 benchmarks\n"}, GateStatus.ERROR),
+        # 最後の行の合計と名前の行の数が違う
+        ("cargo:test_list", {"output": list_output(BASELINE_NAMES).replace("3 tests", "4 tests")}, GateStatus.ERROR),
+        # 無視されたテストの一覧が空（見出しも最後の行も無い。0 行どうしの一致で合格にしない）
+        ("cargo:test_list_ignored", {"output": ""}, GateStatus.ERROR),
+        # 見出しの数と最後の行の数が違う
+        ("cargo:test_list_ignored", {"output": list_output(BASELINE_IGNORED) + list_output([], binary="b.exe").split("\n")[0] + "\n"}, GateStatus.ERROR),
+    ],
+)
+def test_g3_listing_problems_stop_before_running(
+    eval_setup: EvalSetup, key: str, behavior: dict[str, object], status: GateStatus
+) -> None:
+    eval_setup.scenario.set(key, **behavior)
+
+    g3 = g3_only(eval_setup, timeout=2)
+
+    assert g3.status is status
+    assert not ran_tests(eval_setup)
+
+
+# --- v0.3.0: G6 の .fav のテスト名（spec 決めること 7） ---
+
+
+def test_g6_fails_when_a_baseline_fav_test_is_missing(eval_setup: EvalSetup) -> None:
+    eval_setup.scenario.set("fav:test-lexer", output=fav_test_output("self/lexer.fav", ["lexer one"]))
+
+    g6 = gate(run_eval(eval_setup, gates=(GateId.G6,)), GateId.G6)
+
+    assert g6.status is GateStatus.FAIL
+    assert g6.reason is not None and "基準の .fav のテストが 1 件ありません" in g6.reason
+    lexer = g6.details["fav_test"]
+    assert isinstance(lexer, dict)
+    assert lexer["lexer"] == {"passed": 1, "failed": 0, "listed": 1, "baseline": 2, "missing": 1}
+    assert (eval_setup.out / "g6-missing.txt").read_text(encoding="utf-8") == "self/lexer.fav\tlexer two\n"
+
+
+@pytest.mark.parametrize(
+    "output",
+    [
+        "PASS  lexer one (self/lexer.fav)  (1ms)\nPASS  lexer two (self/lexer.fav)  (1ms)\n",  # 要約の行が無い
+        fav_test_output("self/lexer.fav", BASELINE_FAV_NAMES["self/lexer.fav"]) * 2,  # 要約の行が 2 行
+        "PASS  lexer one (self/lexer.fav)  (1ms)\n\ntest result: ok. 2 passed; 0 failed; 0 filtered; finished in 1ms\n",  # 行の数が違う
+    ],
+)
+def test_g6_is_an_error_when_fav_test_output_cannot_be_read(eval_setup: EvalSetup, output: str) -> None:
+    eval_setup.scenario.set("fav:test-lexer", output=output)
+
+    g6 = gate(run_eval(eval_setup, gates=(GateId.G6,)), GateId.G6)
+
+    assert g6.status is GateStatus.ERROR
+    assert g6.reason is not None and "self/lexer.fav" in g6.reason
+
+
+def test_g6_is_an_error_when_the_baseline_lacks_a_file(eval_setup: EvalSetup) -> None:
+    fav_path = "docs/dele/measurements/data/fav-without-parser.json"
+    partial = {path: list(names) for path, names in BASELINE_FAV_NAMES.items() if path != "self/parser.fav"}
+    (eval_setup.repo / fav_path).write_text(json.dumps(partial), encoding="utf-8")
+    baseline_text = baseline_toml().replace(f'fav_test_names = "{BASELINE_FAV_PATH}"', f'fav_test_names = "{fav_path}"')
+
+    g6 = gate(run_eval(eval_setup, baseline_text=baseline_text, gates=(GateId.G6,)), GateId.G6)
+
+    assert g6.status is GateStatus.ERROR
+    assert g6.reason is not None and "self/parser.fav がありません" in g6.reason
+
+
+def test_g6_writes_the_names_even_when_a_step_fails(eval_setup: EvalSetup) -> None:
+    eval_setup.scenario.set("fav:test-lexer", exit=1, output=fav_test_output("self/lexer.fav", ["lexer one", "lexer two"], failed=("lexer two",)))
+
+    g6 = gate(run_eval(eval_setup, gates=(GateId.G6,)), GateId.G6)
+
+    assert g6.status is GateStatus.FAIL
+    names = json.loads((eval_setup.out / "fav-test-names.json").read_text(encoding="utf-8"))
+    assert names["self/lexer.fav"] == ["lexer one", "lexer two"]
+
+
+# --- v0.3.0: evaluator の項目（spec 決めること 9） ---
+
+
+def test_evaluator_info_counts_and_watches_the_new_lists(eval_setup: EvalSetup) -> None:
+    (eval_setup.repo / BASELINE_IGNORED_PATH).write_text("tests::gamma\ntests::other\n", encoding="utf-8")
+
+    result = run_eval(eval_setup, gates=(GateId.G2,))
+
+    info = result.to_json()["evaluator"]
+    assert isinstance(info, dict)
+    assert (info["baseline_ignored_test_names"], info["baseline_fav_test_names"]) == (2, 10)
+    assert info["dirty"] == [BASELINE_IGNORED_PATH]

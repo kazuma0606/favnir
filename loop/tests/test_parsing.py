@@ -5,8 +5,11 @@ from dele.evaluator.parsing import (
     cargo_test_totals,
     error_codes,
     fav_check_output,
+    fav_test_names,
     fav_test_totals,
     has_passed,
+    list_trailers,
+    listed_test_counts,
     listed_test_names,
 )
 
@@ -110,6 +113,60 @@ test result: ok. 47 passed; 0 failed; 0 filtered; finished in 416ms
     assert fav_test_totals("").result_lines == 0
 
 
+def test_fav_test_names_read_pass_and_fail_lines_in_order() -> None:
+    # 2026-12-16 に手元の fav で確かめた形（PASS  <名前> (<パス>)  (<n>ms)）。グループのテストは「<グループ> :: <名前>」
+    text = """\
+PASS  lex integer literal (self/lexer.fav)  (6ms)
+FAIL  lex (paren) handling (self/lexer.fav)  (3ms)
+      expected 1, got 2
+PASS  tokens :: keyword (self/lexer.fav)  (1ms)
+PASS  other file (self/parser.fav)  (1ms)
+  PASS  indented (self/lexer.fav)  (1ms)
+PASS  no time (self/lexer.fav)
+
+test result: FAILED. 2 passed; 1 failed; 0 filtered; finished in 69ms
+"""
+
+    assert fav_test_names(text, "self/lexer.fav") == ["lex integer literal", "lex (paren) handling", "tokens :: keyword"]
+    assert fav_test_names(text, "self/parser.fav") == ["other file"]
+    assert fav_test_names("", "self/lexer.fav") == []
+
+
+def test_listed_test_counts_keep_names_that_appear_in_several_binaries() -> None:
+    text = "tests::a: test\ntests::b: test\ntests::a: test\nsrc/lib.rs - f (line 3): test\n"
+
+    assert listed_test_counts(text) == {"tests::a": 2, "tests::b": 1, "src/lib.rs - f (line 3)": 1}
+    assert listed_test_names(text) == frozenset({"tests::a", "tests::b", "src/lib.rs - f (line 3)"})
+
+
+def test_list_trailers_count_lines_and_sum_tests_and_benchmarks() -> None:
+    # 2026-12-16 の本物の出力の形（docs/dele/measurements/data/2026-12-16-list-format.txt）
+    text = """\
+warning: unused import: `super::*`
+     Running unittests src\\lib.rs (C:\\t\\fav\\debug\\deps\\fav_core-1.exe)
+tests::a: test
+tests::b: test
+
+2 tests, 0 benchmarks
+     Running unittests src\\bin\\rvm.rs (C:\\t\\fav\\debug\\deps\\rvm-3.exe)
+0 tests, 0 benchmarks
+     Running benches (C:\\t\\fav\\debug\\deps\\b-4.exe)
+tests::a: test
+b::bench: bench
+
+1 test, 1 benchmark
+   Doc-tests fav_core
+0 tests, 0 benchmarks
+  3 tests, 0 benchmarks
+"""
+
+    trailers = list_trailers(text)
+    assert (trailers.lines, trailers.total) == (4, 4)
+    assert sum(listed_test_counts(text).values()) == 4
+    assert cargo_test_binaries(text).count == 4
+    assert list_trailers("").lines == 0
+
+
 # --- テストのバイナリの見出し ---
 
 G3_LOG = """\
@@ -129,6 +186,29 @@ test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 
 cargo_result_line = "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n"
+
+
+def test_doc_tests_of_every_kind_are_listed_with_the_same_shape() -> None:
+    # rustdoc 1.93.1 の --list の出力（2026-12-17 に手元で確かめた）。compile_fail・no_run の印（` - compile fail` など）は
+    # 実行の出力にだけ付き、一覧には付かないので、最後の行の合計と名前の行の数が合う（コードレビュー LOW-3）
+    text = (
+        "lib.rs - fails (line 6): test\n"
+        "lib.rs - ignored (line 18): test\n"
+        "lib.rs - norun (line 10): test\n"
+        "lib.rs - panics (line 14): test\n"
+        "lib.rs - plain (line 2): test\n"
+        "\n"
+        "5 tests, 0 benchmarks\n"
+    )
+    counts = listed_test_counts(text)
+    assert sorted(counts) == [
+        "lib.rs - fails (line 6)",
+        "lib.rs - ignored (line 18)",
+        "lib.rs - norun (line 10)",
+        "lib.rs - panics (line 14)",
+        "lib.rs - plain (line 2)",
+    ]
+    assert list_trailers(text).total == sum(counts.values()) == 5
 
 
 def test_cargo_test_binaries_count_headers_and_collect_file_names() -> None:

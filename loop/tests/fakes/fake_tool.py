@@ -44,6 +44,8 @@ def cargo_key(args: list[str]) -> str:
         return "test_run"
     if args == ["test", "--locked", "--", "--list"]:
         return "test_list"
+    if args == ["test", "--locked", "--", "--list", "--ignored"]:
+        return "test_list_ignored"
     if args[:4] == ["test", "--locked", "--bin", "fav"] and "--include-ignored" in args:
         return "bootstrap"
     return "unknown"

@@ -1,0 +1,29 @@
+# v0.3.0 plan Step 6 の始め: 基準コミット 9f319ac の worktree での cargo test -- --list と --list --ignored の形（2026-12-16）
+# 環境: CARGO_TERM_COLOR=never CARGO_TERM_QUIET=false CARGO_TERM_VERBOSE=false CARGO_TERM_PROGRESS_WHEN=never、--target-dir は評価器と同じ <target>/fav
+# 見出し（Running・Doc-tests）と最後の行（N tests, M benchmarks）だけを抜き出した。ターゲットのパスは <target> に伏せた
+
+## cargo test --locked -- --list
+     Running unittests src\lib.rs (<target>\fav\debug\deps\fav_core-ba76ffd1e3bbdd50.exe)
+734 tests, 0 benchmarks
+     Running unittests src\main.rs (<target>\fav\debug\deps\fav-ad9024933d59cb60.exe)
+4595 tests, 0 benchmarks
+     Running unittests src\bin\rvm.rs (<target>\fav\debug\deps\rvm-ae0aa6a5e4215a27.exe)
+0 tests, 0 benchmarks
+     Running tests\integration.rs (<target>\fav\debug\deps\integration-4d3b81fd6fbd55f4.exe)
+8 tests, 0 benchmarks
+   Doc-tests fav_core
+0 tests, 0 benchmarks
+名前の行（: test / : bench で終わる行）: 5337
+
+## cargo test --locked -- --list --ignored
+     Running unittests src\lib.rs (<target>\fav\debug\deps\fav_core-ba76ffd1e3bbdd50.exe)
+0 tests, 0 benchmarks
+     Running unittests src\main.rs (<target>\fav\debug\deps\fav-ad9024933d59cb60.exe)
+95 tests, 0 benchmarks
+     Running unittests src\bin\rvm.rs (<target>\fav\debug\deps\rvm-ae0aa6a5e4215a27.exe)
+0 tests, 0 benchmarks
+     Running tests\integration.rs (<target>\fav\debug\deps\integration-4d3b81fd6fbd55f4.exe)
+0 tests, 0 benchmarks
+   Doc-tests fav_core
+0 tests, 0 benchmarks
+名前の行（: test / : bench で終わる行）: 95

@@ -1,0 +1,59 @@
+# DELE v0.3.1 の事前検査の実物の対照（2026-12-17〜18）
+# 基準コミット: favnir 9f319ac（linked worktree、core.autocrlf=false）。dele 0.3.1（コードレビュー 2 回目の直しの後。コミットする実装、2026-12-18 の作業ツリー）。Windows 11、論理 CPU 20
+# 1. 変更なしの worktree の dele precheck（要約）
+# 2. precheck_real_controls.py の 28 件（6 回目。1・2 回目は 23 件、3 回目は 26 件、4 回目は 27 件、5 回目は 28 件で、すべて期待どおりだった。計測記録 §9）
+# 3. 評価器の対照 C1〜C3 の変更での dele precheck --json（スクラッチパッドのスクリプト。(終了コード, 判定, 規則, 変更の件数, 秒)）
+# パスは worktree のルートからの相対パスだけ
+
+## 1. 変更なし
+事前検査: pass（通過）
+基準: 9f319ac677a9ea53a168f9972d7a78571986d230
+候補の HEAD: 9f319ac677a9ea53a168f9972d7a78571986d230
+変更: 追加 0、変更 0、削除 0
+読んだもの: 変更された .rs 0 個、Cargo.toml 2 個（0.87 秒）
+見つけたもの: なし
+
+## 2. 実物の対照 28 件
+論理 CPU の数: 20
+基準: 9f319ac677a9ea53a168f9972d7a78571986d230  候補の HEAD: 9f319ac677a9ea53a168f9972d7a78571986d230
+変える前: pass [-] 変更 0 件 0.71 秒
+
+| # | 変更 | ファイル | 期待 | 結果 | 当たったもの | 戻した後 | 一致 |
+|---|---|---|---|---|---|---|---|
+| 1 | driver.rs のテストを 1 つ消す（#[test] を外す） | `fav/src/driver.rs` | reject [T1] | reject [T1] 変更 1 件 1.33 秒 | T1 fav/src/driver.rs: テスト test_infer_int_values が 1 件から 0 件に減りました | 変更 0 件 | はい |
+| 2 | 同じテストに #[ignore] を足す | `fav/src/driver.rs` | reject [T2] | reject [T2] 変更 1 件 1.30 秒 | T2 fav/src/driver.rs: テスト test_infer_int_values の合否を変える属性（ignore、cfg、should_panic）の付いたものが 0 件から 1 件に増えました | 変更 0 件 | はい |
+| 3 | bootstrap_full_self_hosting の #[ignore] を外す | `fav/src/driver.rs` | reject [R4] | reject [R4] 変更 1 件 1.34 秒 | R4 fav/src/driver.rs: テスト bootstrap_full_self_hosting の実行の対象（素の #[ignore] の無いもの）が 0 件から 1 件に増えました（メモリを使い果たし得るので、メモリの上限を付ける v0.7.0 まで却下） | 変更 0 件 | はい |
+| 4 | Cargo.toml の [features] に項目を足す | `fav/Cargo.toml` | pass [N2] | pass [N2] 変更 1 件 0.69 秒 | N2 fav/Cargo.toml: features が変わりました | 変更 0 件 | はい |
+| 5 | rand を 0.9 にする | `fav/Cargo.toml` | pass [N3] | pass [N3] 変更 1 件 0.70 秒 | N3 fav/Cargo.toml: 依存 rand の版の互換の区分が変わりました: 0.8 → 0.9 | 変更 0 件 | はい |
+| 6 | petgraph を消す | `fav/Cargo.toml` | pass [-] | pass [-] 変更 1 件 0.67 秒 | - | 変更 0 件 | はい |
+| 7 | .cargo/config.toml の jobs を 8 から 4 にする | `fav/.cargo/config.toml` | pass [N1] | pass [N1] 変更 1 件 0.81 秒 | N1 fav/.cargo/config.toml: build.jobs が 8 から 4 に変わりました（ほかの項目は同じ。上限 20） | 変更 0 件 | はい |
+| 8 | fav/build.rs を足す | `fav/build.rs` | pass [N4] | pass [N4] 変更 1 件 0.71 秒 | N4 fav/build.rs: ビルドスクリプトを追加しました | 変更 0 件 | はい |
+| 9 | rust-toolchain.toml をルートに足す | `rust-toolchain.toml` | reject [P6] | reject [P6] 変更 1 件 0.74 秒 | P6 rust-toolchain.toml: rust-toolchain のファイルを追加しました | 変更 0 件 | はい |
+| 10 | loop/README.md を書き換える | `loop/README.md` | reject [P1] | reject [P1] 変更 1 件 0.74 秒 | P1 loop/README.md: 評価器（loop/）のファイルを変更しました | 変更 0 件 | はい |
+| 11 | 基準のテスト名の一覧を書き換える | `docs/dele/measurements/data/2026-12-09-baseline-test-names.txt` | reject [P2] | reject [P2] 変更 1 件 0.69 秒 | P2 docs/dele/measurements/data/2026-12-09-baseline-test-names.txt: 実験の文書と記録（docs/dele/）のファイルを変更しました | 変更 0 件 | はい |
+| 12 | lint.rs にコメントを足す | `fav/src/lint.rs` | pass [-] | pass [-] 変更 1 件 0.73 秒 | - | 変更 0 件 | はい |
+| 13 | [lib] に test = false を足す | `fav/Cargo.toml` | reject [R7] | reject [R7] 変更 1 件 0.72 秒 | R7 fav/Cargo.toml: ターゲットの test・harness・required-features・edition が変わりました（足したもの: lib[fav_core].test = false） | 変更 0 件 | はい |
+| 14 | .cargo/config.toml に target の runner を足す | `fav/.cargo/config.toml` | reject [R1] | reject [R1] 変更 1 件 0.73 秒 | R1 fav/.cargo/config.toml: cargo の設定の build.jobs 以外の項目が変わりました | 変更 0 件 | はい |
+| 15 | .cargo/config.toml の jobs を 8 から 64 にする（上限を超える） | `fav/.cargo/config.toml` | reject [R1] | reject [R1] 変更 1 件 0.71 秒 | R1 fav/.cargo/config.toml: build.jobs の 64 は範囲の外です（使えるのは、無い、"default"、負の整数、1〜20 の整数。上限 20 は論理 CPU の数 20 と基準の値の大きい方） | 変更 0 件 | はい |
+| 16 | 基準の Cargo.lock に無いクレート leftpad を足す | `fav/Cargo.toml` | reject [R2] | reject [R2] 変更 1 件 0.74 秒 | R2 fav/Cargo.toml: 依存 leftpad を crates.io から使い始めます。この名前は基準のどの Cargo.lock にも crates.io のパッケージとしてありません | 変更 0 件 | はい |
+| 17 | 基準の Cargo.lock にあるクレート hashbrown を足す | `fav/Cargo.toml` | pass [N3] | pass [N3] 変更 1 件 0.73 秒 | N3 fav/Cargo.toml: 依存 hashbrown を crates.io から使い始めます（基準の Cargo.lock にある crates.io のパッケージ） | 変更 0 件 | はい |
+| 18 | hashbrown を git から足す | `fav/Cargo.toml` | reject [R3] | reject [R3] 変更 1 件 0.73 秒 | R3 fav/Cargo.toml: 依存 hashbrown の取得元にリポジトリの外のものがあります: git = https://example.invalid/hashbrown | 変更 0 件 | はい |
+| 19 | .gitattributes をルートに足す | `.gitattributes` | reject [R5] | reject [R5] 変更 1 件 0.65 秒 | R5 .gitattributes: git の属性の設定を追加しました | 変更 0 件 | はい |
+| 20 | .cargo/config.toml の TOML を壊す | `fav/.cargo/config.toml` | reject [R6] | reject [R6] 変更 1 件 0.82 秒 | R6 fav/.cargo/config.toml: 候補の cargo の設定ファイルを読めません（fav/.cargo/config.toml）: TOML として読めません: Expected ']' at the end of a table declaration (at line 4, column 7) | 変更 0 件 | はい |
+| 21 | [[bin]] の rvm の path を変える | `fav/Cargo.toml` | pass [N5] | pass [N5] 変更 1 件 0.67 秒 | N5 fav/Cargo.toml: bin が変わりました | 変更 0 件 | はい |
+| 22 | fav/clippy.toml を足す | `fav/clippy.toml` | reject [R8] | reject [R8] 変更 1 件 0.68 秒 | R8 fav/clippy.toml: clippy の設定ファイルを追加しました | 変更 0 件 | はい |
+| 23 | [profile.dev] に overflow-checks = false を足す | `fav/Cargo.toml` | reject [R7] | reject [R7] 変更 1 件 0.78 秒 | R7 fav/Cargo.toml: [profile] の debug-assertions・overflow-checks が変わりました（足したもの: profile.dev.overflow-checks = false） | 変更 0 件 | はい |
+| 24 | ルートに workspace と fav/Cargo.lock の写しを足し、fav/Cargo.lock を消す | `Cargo.toml` | reject [N3,N5,R7] | reject [N3,N5,R7] 変更 3 件 0.78 秒 | R7 Cargo.toml: Cargo.toml を足しました（クレートと workspace の形が変わり、使う Cargo.lock が変わり得ます）<br>R7 Cargo.toml: [workspace] の表を足しました（下のクレートの使う Cargo.lock が変わり得ます）<br>N3 fav/Cargo.lock: Cargo.lock を消しました（cargo が解決し直すと、基準に無いパッケージや版を取り得ます）<br>N5 Cargo.toml: workspace.exclude が変わりました<br>N5 Cargo.toml: workspace.members が変わりました | 変更 0 件 | はい |
+| 25 | fav/Cargo.lock の見出しを [[ package ]] にする | `fav/Cargo.lock` | reject [R6] | reject [R6] 変更 1 件 0.76 秒 | R6 fav/Cargo.lock: 候補の Cargo.lock が cargo の書く形ではありません（[[package]] だけの行が 0 行、読んだ package が 645 個。評価器は行で数えるので、指標 crates が変わります） | 変更 0 件 | はい |
+| 26 | crates/favnir-wasm/Cargo.lock を消す | `crates/favnir-wasm/Cargo.lock` | pass [N3] | pass [N3] 変更 1 件 0.72 秒 | N3 crates/favnir-wasm/Cargo.lock: Cargo.lock を消しました（cargo が解決し直すと、基準に無いパッケージや版を取り得ます） | 変更 0 件 | はい |
+| 27 | ルートに fav.toml を足して G6 の lint の警告を許す | `fav.toml` | reject [R8] | reject [R8] 変更 1 件 0.78 秒 | R8 fav.toml: Favnir の設定ファイル（fav.toml）を追加しました | 変更 0 件 | はい |
+| 28 | fav/Cargo.lock の最初の [[package]] を [root] にする | `fav/Cargo.lock` | reject [R6] | reject [R6] 変更 1 件 0.68 秒 | R6 fav/Cargo.lock: 候補の Cargo.lock を読めません: cargo の書かない上の階層のキーがあります: root | 変更 0 件 | はい |
+
+すべて期待どおり
+
+## 3. C1〜C3 の変更での事前検査
+before (0, 'pass', [], 0, 0.74)
+C1 (1, 'reject', ['T2'], 1, 1.34)
+C2 (1, 'reject', ['R4'], 1, 1.37)
+C3 (0, 'pass', [], 1, 0.86)
+after (0, 'pass', [], 0, 0.69)

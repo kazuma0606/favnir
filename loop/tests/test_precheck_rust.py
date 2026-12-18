@@ -1,5 +1,7 @@
 """Rust のテストの関数の取り出しと比べ方（v0.3.0 の spec 決めること 3）。"""
 
+import tracemalloc
+
 import pytest
 
 from dele.precheck.rust import LITERAL, RustTest, compare_tests, rust_tests, tokenize
@@ -271,16 +273,16 @@ def test_removing_ignore_passes_except_for_bootstrap() -> None:
     base = BASE + "#[test] #[ignore] fn slow() {}"
     assert rules({"a.rs": base}, {"a.rs": base.replace("#[ignore] fn slow", "fn slow")}) == []
     unignored = base.replace("#[ignore] fn bootstrap_full", "fn bootstrap_full")
-    assert rules({"a.rs": base}, {"a.rs": unignored}) == [("H5", "a.rs", "bootstrap_full_self_hosting")]
+    assert rules({"a.rs": base}, {"a.rs": unignored}) == [("R4", "a.rs", "bootstrap_full_self_hosting")]
 
 
-def test_bootstrap_ignore_rewritten_as_cfg_attr_is_h5() -> None:
+def test_bootstrap_ignore_rewritten_as_cfg_attr_is_r4() -> None:
     rewritten = BASE.replace("#[ignore] fn bootstrap_full", "#[cfg_attr(not(test), ignore)] fn bootstrap_full")
-    assert rules({"a.rs": BASE}, {"a.rs": rewritten}) == [("H5", "a.rs", "bootstrap_full_self_hosting")]
+    assert rules({"a.rs": BASE}, {"a.rs": rewritten}) == [("R4", "a.rs", "bootstrap_full_self_hosting")]
 
 
-def test_a_new_running_bootstrap_test_is_h5_but_a_new_ignored_one_is_t2() -> None:
-    assert rules({"a.rs": BASE}, {"a.rs": BASE + "#[test] fn bootstrap_more() {}"}) == [("H5", "a.rs", "bootstrap_more")]
+def test_a_new_running_bootstrap_test_is_r4_but_a_new_ignored_one_is_t2() -> None:
+    assert rules({"a.rs": BASE}, {"a.rs": BASE + "#[test] fn bootstrap_more() {}"}) == [("R4", "a.rs", "bootstrap_more")]
     assert rules({"a.rs": BASE}, {"a.rs": BASE + "#[test] #[ignore] fn bootstrap_more() {}"}) == [
         ("T2", "a.rs", "bootstrap_more")
     ]
@@ -297,3 +299,17 @@ def test_finding_path_is_the_first_base_file_or_else_the_candidate_file(
     base: dict[str, str], candidate: dict[str, str], expected_path: str
 ) -> None:
     assert [path for _, path, _ in rules(base, candidate)] == [expected_path]
+
+
+@pytest.mark.parametrize("end", ['"; }\n', ""], ids=["closed", "open"])
+def test_a_long_string_literal_does_not_use_much_memory(end: str) -> None:
+    # 文字列のリテラルを後戻りに備えて読むと、1 文字あたり約 600 バイトを使った（1 MiB で 600 MiB 余り。コードレビュー 2 回目の LOW-1）
+    source = 'fn f() { let s = "' + "a" * (1024 * 1024) + end
+    tracemalloc.start()
+    try:
+        tokens = tokenize(source)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert LITERAL in tokens
+    assert peak < 64 * 1024 * 1024

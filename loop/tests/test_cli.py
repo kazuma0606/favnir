@@ -118,7 +118,7 @@ def test_version(isolated_env: dict[str, str], tmp_path: Path) -> None:
     result = run_dele(["--version"], env=isolated_env, cwd=tmp_path)
 
     assert result.returncode == 0
-    assert text(result.stdout).strip() == "dele 0.3.0"
+    assert text(result.stdout).strip() == "dele 0.3.1"
 
 
 def test_no_command_prints_help_without_reading_config(isolated_env: dict[str, str], tmp_path: Path) -> None:
@@ -191,7 +191,7 @@ def test_config_show_json(isolated_env: dict[str, str], tmp_path: Path) -> None:
     assert result.returncode == 0, text(result.stderr)
     fields = json.loads(text(result.stdout))
     assert set(fields) == {"version", "python", "state_dir", "state_dir_source", "config_file", "repo_root", "git_dirs"}
-    assert fields["version"] == "0.3.0"
+    assert fields["version"] == "0.3.1"
     assert fields["python"] == platform.python_version()
     assert Path(fields["state_dir"]) == state.resolve()
     assert fields["state_dir_source"] == "cli"

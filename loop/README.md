@@ -52,7 +52,7 @@ uv run --locked --project loop dele eval --candidate "$W\wt" --target-dir "$W\ta
   基準の一覧は 3 つ（テスト名 `test_names`、無視されたテスト名 `ignored_test_names`、`.fav` のテスト名 `fav_test_names`。どれも評価器のチェックアウトのルートからの相対パス）。
   既知の失敗は `[known_failures.G4]` に `reason` と `review_at`（見直す dele の版）を書く。評価器の版が `review_at` に達すると、基準を読む時点で誤り（終了コード 2）になるので、人が見直す
 - G3 は、テストを実行する前に `--list` と `--list --ignored` の一覧で確かめる（基準のテストの欠け、新しく無視されたテスト、実行の対象になる `bootstrap_*` の増加）。
-  当たればテストを実行しない（`bootstrap_*` はメモリを使い果たし得るので `error`。人の判断が要る）。G6 は `.fav` のテスト名をファイルごとに基準と比べる
+  当たればテストを実行しない（`bootstrap_*` はメモリを使い果たし得るので `error`。事前検査の R4 をすり抜けた変更の守り）。G6 は `.fav` のテスト名をファイルごとに基準と比べる
 
 注意:
 
@@ -71,7 +71,8 @@ uv run --locked --project loop dele eval --candidate "$W\wt" --target-dir "$W\ta
 ## 事前検査（`dele precheck`）
 
 評価の前に、候補の作業ツリーのファイルを基準のコミットの木と比べ、規則の表（[ADR-003](../docs/dele/adr/003-evaluator-trust-boundary.md) §3）で
-「通過 / 却下 / 人の判断ゲートへ」を決める。候補のコードは実行しない。詳細は [v0.3.0 の spec](../docs/dele/versions/v0.3.0/spec.md)。
+「通過 / 却下」を決める。通過のうち、マージの時に人が見るべき変更には印（`note`）を付けて記録する（印は判定に影響しない）。候補のコードは実行しない。
+詳細は [v0.3.0 の spec](../docs/dele/versions/v0.3.0/spec.md) と、規則を自動の通過と却下に分けた [v0.3.1 の spec](../docs/dele/versions/v0.3.1/spec.md)。
 
 ```bash
 # 候補は dele eval と同じく、このリポジトリの linked worktree。--base は候補を作ったコミット
@@ -80,15 +81,23 @@ uv run --locked --project loop dele precheck --candidate "$W\wt" --base <コミ�
 ```
 
 - 比べるのは作業ツリーのファイルそのもの（git の index、`git status`、`.gitignore` は使わない）。大きさが同じファイルは blob の ID を計算して比べる
-- 却下: 評価器（`loop/`）・`docs/dele/`・構想書・`.github/`・AI とエディタの設定・`INVARIANTS.md`・`rust-toolchain` の変更、通常のファイルでないもの、ルート以外の `.git`、Windows で予約された名前、
+- 却下（P1〜P7、T1、T2）: 評価器（`loop/`）・`docs/dele/`・構想書・`.github/`・AI とエディタの設定・`INVARIANTS.md`・`rust-toolchain` の変更、通常のファイルでないもの、ルート以外の `.git`、Windows で予約された名前、
   Rust のテストの削除、テストの合否を変える属性（`ignore`、`cfg`、`should_panic`）の追加
-- 人の判断ゲートへ: cargo の設定ファイル、`[features]`・`optional`、依存の追加・取得元・互換でない版、ビルドスクリプト、
-  実行の対象になる `bootstrap_*` の増加、`.gitattributes`・`.gitmodules`、読み取れないもの、Cargo のターゲットの表・`auto*`・`[lints]`・`[workspace]` のメンバー
-- 終了コード: 0 = `pass`（通過）、1 = `reject`（却下）、4 = `human`（人の判断ゲートへ）、2 = 使い方・設定・引数の誤り、3 = 判定できない（git の失敗、作業ツリーを読めない、基準の木の条件、想定外の例外）、130 = 中断
+- 却下（R1〜R8）: cargo の設定ファイルの `build.jobs` だけでない変更・範囲の外の `build.jobs`（R1）、基準のどの `Cargo.lock` にも crates.io のパッケージとして無い名前の依存を
+  crates.io から使い始める（R2）、リポジトリの外のコードや取得元（`git`・`registry`・`[patch]`・`[replace]`・外を指すパス。R3）、実行の対象になる `bootstrap_*` の増加（R4）、
+  `.gitattributes`・`.gitmodules`（R5）、候補の側で読み取れないもの（64 ビットの外の整数、深すぎる入れ子、合計 64 MiB を超える `Cargo.toml` と `Cargo.lock` を含む）と cargo の書く形でない `Cargo.lock`（R6）、テストや G2 を無力にし得る、または使う `Cargo.lock` を変え得る Cargo の変更（`Cargo.toml` の追加・削除、`[workspace]` の表の追加・削除、`package.workspace`、`.rs` でないターゲットの `path`、`[lints]`、ターゲットの `test`・`harness`・`required-features`・`edition`、
+  `auto*`、`default-members`、`package`・`workspace.package` の `rust-version`・`edition`、`[profile]` の `debug-assertions`・`overflow-checks`。R7）、検査のツールの設定ファイル（`clippy.toml`・`.clippy.toml`・`fav.toml`・`.favfmt`。R8）
+- 通過（印。N1〜N5）: `build.jobs` だけの変更で範囲の中（N1。上限は論理 CPU の数と基準の値の大きい方）、`[features]`・`optional`（N2）、
+  依存の互換の区分・基準の `Cargo.lock` にある crates.io の依存を使い始める・リポジトリの中の取得元・候補の `Cargo.lock` の新しいパッケージ名・`Cargo.lock` の削除（N3）、
+  ビルドスクリプト（N4）、Cargo のターゲットの表（`doctest` を含む）・`[workspace]` のメンバー（N5）
+- 終了コード: 0 = `pass`（通過。印があっても）、1 = `reject`（却下）、2 = 使い方・設定・引数の誤り、
+  3 = 判定できない（git の失敗、作業ツリーを読めない、基準の木の条件、基準の `Cargo.toml`・`Cargo.lock`・cargo の設定ファイルを読めない、想定外の例外）、130 = 中断。
+  v0.3.0 の 4（人の判断ゲートへ）は v0.3.1 で無くした
+- 結果の JSON はスキーマ `dele.precheck/2`（`findings[].decision` が `reject` か `note`。判定に使った論理 CPU の数 `cpu_count`）
 - 結果は標準出力にだけ書く（ファイルは書かない）。パスは候補のルートからの相対パスだけ。`baseline.toml` は読まない
 - 通過は合格ではない（完了を判断するのは評価器だけ）。`dele eval` は事前検査を呼ばない（続けて実行するのは v0.6.0）
 - 所要時間は、変更の無い favnir の worktree で 1 秒前後。作ったばかりの worktree を初めて読むときは 15.9〜24 秒かかった（2026-12-16〜17。しばらく読まなかった worktree の初回も 17.33 秒かかった。2 回目からは 1 秒前後）
-- v0.3.0 で ADR-003 §3 の草案と 2026-12-15 のユーザーの判断から広げた規則と終了コード 4 は、人の承認待ち（ADR-003 §3 の「人の承認待ち」の列）
+- v0.3.0 で広げた規則のうち却下の拡張（P2、P4、P6、P7、T2）は 2026-12-17 に承認。ほかは 2026-12-17 のユーザーの判断（候補ごとに人へ回さない）で v0.3.1 の規則に置き換えた
 
 ## 状態の置き場
 

@@ -7,7 +7,6 @@
 - 2 = 使い方の誤り（argparse の既定の出力）、または設定・引数の誤り（``dele: エラー: <理由>``）
 - 3 = ``eval`` の判定が ``error``（評価器が判断できない）、``precheck`` が判定できない（git の失敗、作業ツリーを読めないなど）、
   または想定外の例外（result.json は書かない）
-- 4 = ``precheck`` の判定が ``human``（人の判断ゲートへ）
 - 130 = ``Ctrl+C`` で中断した
 
 ``eval`` は、(A) 評価して result.json を書き終えるまでと、(B) 書き終えた後の表示を分けて扱う（v0.2.1 の spec 決めること 2）。
@@ -149,14 +148,14 @@ def _build_parsers() -> _Parsers:
         "precheck",
         help="候補の作業ツリーを基準のコミットと比べ、評価してよいかを規則の表で決める",
         description=(
-            "候補の作業ツリーのファイルを基準のコミットの木と比べ、規則の表で通過（0）・却下（1）・人の判断ゲートへ（4）を決める。"
+            "候補の作業ツリーのファイルを基準のコミットの木と比べ、規則の表で通過（0）・却下（1）を決める。印は通過に影響せず、結果に記録するだけ。"
             "候補のコードは実行しない。結果は標準出力にだけ書く。baseline.toml、--state-dir、--config は使わない"
         ),
         color=False,
     )
     precheck_parser.add_argument("--candidate", required=True, metavar="PATH", help="検査する作業ツリー（git worktree add で作ったもの）")
     precheck_parser.add_argument("--base", required=True, metavar="REV", help="基準のコミット（候補を作ったコミット）")
-    precheck_parser.add_argument("--json", action="store_true", help="要約の代わりに結果の JSON（dele.precheck/1）を出力する")
+    precheck_parser.add_argument("--json", action="store_true", help="要約の代わりに結果の JSON（dele.precheck/2）を出力する")
     return _Parsers(root=root, config=config)
 
 

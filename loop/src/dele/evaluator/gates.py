@@ -416,7 +416,7 @@ def _before_running(
         return (
             GateStatus.ERROR,
             f"実行の対象になる bootstrap_* のテストが増えました（{', '.join(unignored_bootstrap)}）。"
-            "人の判断が要ります（メモリを使い果たし得るので実行しません）",
+            "事前検査（R4）をすり抜けた変更です。メモリを使い果たし得るので実行しません",
         )
     return None
 

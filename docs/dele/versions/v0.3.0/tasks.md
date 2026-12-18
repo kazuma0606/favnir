@@ -1,7 +1,7 @@
 # DELE v0.3.0 Tasks — 事前検査
 
 Date: 2026-12-16
-Status: COMPLETE（2026-12-17。規則の拡張は人の承認待ち）
+Status: COMPLETE（2026-12-17。規則の拡張は 2026-12-17 に決着: 却下の拡張は承認、ほかは v0.3.1 で置き換え）
 
 ---
 
@@ -89,7 +89,8 @@ Status: COMPLETE（2026-12-17。規則の拡張は人の承認待ち）
 - [x] 本ファイルを COMPLETE（規則の拡張は人の承認待ち）にし、T0〜T11 の全チェックボックスを `[x]` にする（T12 の残りはコードレビューと完了報告の後）。記録の表を埋める
 - [x] code-reviewer を実行し、指摘と対応をレビュー記録に書く（直した部分の再レビューと、spec-reviewer の 6〜8 回目も）
 - [x] 作業用の場所（`$LOCALAPPDATA/dele-v030`）を消し、`git worktree list` が 1 行だけであることを確かめ、C: の空きを記録の表に書く（コードレビューが終わってから）
-- [ ] 完了報告で「人の承認を求める範囲」の承認を求め、favnir のロードマップ（v110.5.0、v110.7.0、v110.9.0）への影響を伝える（承認されたら日付を記録の表に書く）。
+- [x] 完了報告で「人の承認を求める範囲」の承認を求め、favnir のロードマップ（v110.5.0、v110.7.0、v110.9.0）への影響を伝える（承認されたら日付を記録の表に書く）。
+  → 2026-12-17 に決着（記録の表）。直す場所は v0.3.1 で直した
   承認されたら直す場所: ADR-003 §3 の「人の承認待ち」の列と説明、ADR-003 の未決定事項、ロードマップの版の表・v0.3.0 の結果・未決定事項、DELE の README の現在地、
   `loop/README.md` と `loop/CHANGELOG.md` の承認待ちの記述、本ファイルの Status。退けられたら、spec の「人の承認を求める範囲」の手順に従う
 
@@ -131,7 +132,7 @@ Status: COMPLETE（2026-12-17。規則の拡張は人の承認待ち）
 | 規則の表の各行のテスト | `test_precheck.py`: `test_rule_table_matches_the_spec`（ID と扱いの表）、`test_path_rules_and_their_boundaries`（パスの規則と前置きの境界）、`test_each_rule_through_the_whole_precheck`（P1〜P7、T1、T2、H1〜H8 の各行を事前検査の全体で）、`test_package_build_points_at_another_file`（H4）、`test_a_too_large_rust_file_is_h7_and_the_test_comparison_is_skipped`・`test_the_total_of_rust_files_is_limited`（H7）、`test_reject_wins_over_human_and_every_finding_is_kept`。P7 は `test_precheck_tree.py`（`.git`、ディレクトリのリンク、予約された名前）、T1・T2・H5 は `test_precheck_rust.py`、H2・H3・H4・H8 は `test_precheck_cargo.py` |
 | 差分の確かめ | 2026-12-17、`git diff --name-only 31167f2` と `git status --short --untracked-files=all` に、`loop/` と `docs/dele/` のほかは `.claude/settings.local.json` だけ |
 | 作業用の場所を消した後の C: の空き | 2026-12-17、v0.3.0 のコミット（`23c2bbc`）の後に `git worktree remove --force` と `rm -rf` で消した（7.9 GB）。`git worktree list` は 1 行。C: の空き 46.56 GB → 54.42 GB |
-| 規則の拡張の承認 | （未。完了報告で確認を求める） |
+| 規則の拡張の承認 | 2026-12-17。1〜5（P2、P4、P6、P7、T2 の却下の拡張）は承認（ユーザーの「大体 OK」と、1〜5 を残す方針の承認）。6〜14 は、ユーザーの判断（候補ごとに人へ回さない）で [v0.3.1](../v0.3.1/spec.md) の規則（R1〜R8、N1〜N5、終了コード 4 を無くす）に置き換えた |
 
 ### 計画との違い・実装の中で分かったこと
 

@@ -1,13 +1,13 @@
-"""事前検査の全体（v0.3.0 の spec 決めること 5）。
+"""事前検査の全体（v0.3.0 の spec 決めること 5、v0.3.1 の spec 決めること 2・3・5・6）。
 
-候補の作業ツリーを基準のコミットと比べ、規則の表で「却下 / 人の判断ゲートへ / 通過」を決める。候補のコードは実行しない。
+候補の作業ツリーを基準のコミットと比べ、規則の表で「却下 / 通過」を決める（印は通過に影響しない）。候補のコードは実行しない。
 ``baseline.toml`` は読まない（基準の誤りや見直しの時期で事前検査まで止まらないように）。結果は標準出力にだけ書き、ファイルは書かない。
 """
 
 import os
 import sys
 import time
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,29 +18,45 @@ from dele.evaluator.model import JsonObject
 from dele.evaluator.run import check_launch_location, path_arg, tool_paths
 from dele.evaluator.workspace import Candidate, CandidateGit, Evaluator, GitError, locate_evaluator, validate_candidate
 from dele.paths import HomeGetter
-from dele.precheck.cargo import MAX_FILE_BYTES, compare_manifests
-from dele.precheck.model import SCHEMA, ChangeKind, Finding, PrecheckError, Verdict, finding, sort_findings, verdict_of
-from dele.precheck.rules import path_findings
+from dele.precheck.cargo import (
+    MAX_FILE_BYTES,
+    ManifestComparison,
+    ManifestError,
+    compare_cargo_config,
+    compare_manifests,
+    read_lock,
+)
+from dele.precheck.model import SCHEMA, ChangeKind, Decision, Finding, PrecheckError, Verdict, finding, sort_findings, verdict_of
+from dele.precheck.rules import cargo_config_dir, path_findings
 from dele.precheck.rust import RustTest, compare_tests, rust_tests
 from dele.precheck.tree import BaseEntry, Change, RepoGit, base_tree, find_changes, walk_worktree
 
 # 読む候補の側の .rs の合計の上限（決めること 3）
 MAX_RUST_TOTAL_BYTES = 256 * 1024 * 1024
+# 読む候補の側の Cargo.toml と、変更された Cargo.lock の合計の上限。tomllib は遅いので、大きなファイルをたくさん足して
+# 判定を長引かせたり記憶を使い果たしたりさせない（コードレビュー 2 回目の LOW-3。cargo の設定ファイルは .cargo/ ごとに 1 つだけ読む）
+MAX_TOML_TOTAL_BYTES = 64 * 1024 * 1024
 _MANIFEST_NAME = "cargo.toml"
-_EXIT_CODES = {Verdict.PASS: 0, Verdict.REJECT: 1, Verdict.HUMAN: 4}
-_VERDICT_TEXT = {Verdict.PASS: "通過", Verdict.REJECT: "却下", Verdict.HUMAN: "人の判断ゲートへ"}
-_DECISION_TEXT = {"reject": "却下", "human": "人"}
+_LOCK_NAME = "cargo.lock"
+_LOCK_LISTED = 5
+_EXIT_CODES = {Verdict.PASS: 0, Verdict.REJECT: 1}
+_VERDICT_TEXT = {Verdict.PASS: "通過", Verdict.REJECT: "却下"}
+_DECISION_TEXT = {"reject": "却下", "note": "印"}
 
 
 @dataclass(frozen=True)
 class PrecheckContext:
-    """事前検査の文脈。評価の文脈と違って基準（``baseline.toml``）を持たない。"""
+    """事前検査の文脈。評価の文脈と違って基準（``baseline.toml``）を持たない。
+
+    ``cpu_count`` は論理 CPU の数（v0.3.1 の決めること 2 の ``build.jobs`` の上限に使う）。テストでは値を決めて渡す。
+    """
 
     evaluator: Evaluator
     git: tuple[str, ...]
     env: Mapping[str, str]
     cwd: Path
     home: HomeGetter
+    cpu_count: int
 
 
 @dataclass(frozen=True)
@@ -68,13 +84,14 @@ class PrecheckResult:
     findings: tuple[Finding, ...]
     rust_files: int
     manifests: int
+    cpu_count: int
     seconds: float
 
     def counts(self) -> dict[str, int]:
         return {kind.value: sum(1 for change in self.changes if change.kind is kind) for kind in ChangeKind}
 
     def to_json(self) -> JsonObject:
-        """結果の JSON（スキーマ ``dele.precheck/1``）。パスは候補のルートからの相対パスだけ。"""
+        """結果の JSON（スキーマ ``dele.precheck/2``）。パスは候補のルートからの相対パスだけ。"""
         return {
             "schema": SCHEMA,
             "dele_version": __version__,
@@ -88,6 +105,7 @@ class PrecheckResult:
                 for item in self.findings
             ],
             "analyzed": {"rust_files": self.rust_files, "manifests": self.manifests},
+            "cpu_count": self.cpu_count,
             "seconds": self.seconds,
         }
 
@@ -103,6 +121,7 @@ def default_precheck_context() -> PrecheckContext:
         env=env,
         cwd=Path.cwd(),
         home=Path.home,
+        cpu_count=os.process_cpu_count() or os.cpu_count() or 1,
     )
 
 
@@ -137,12 +156,19 @@ def run_precheck(request: PrecheckRequest, context: PrecheckContext) -> Precheck
 
     findings: list[Finding] = [finding("P7", path, _irregular_text(path)) for path in worktree.irregular]
 
+    lock_names = _base_lock_names(base, repo)
     base_manifests = {path: repo.blob(entry.oid) for path, entry in base.items() if _is_manifest(path)}
-    candidate_manifests = {
-        path: _read(candidate.root, path, MAX_FILE_BYTES + 1) for path in worktree.files if _is_manifest(path)
-    }
-    manifests = compare_manifests(base_manifests, candidate_manifests)
+    candidate_manifest_paths = sorted(path for path in worktree.files if _is_manifest(path))
+    over_total = _toml_over_total(candidate_manifest_paths, changes, worktree.files)
+    if over_total is None:
+        findings.extend(_candidate_lock_findings(changes, candidate.root, lock_names))
+        candidate_manifests = {path: _read(candidate.root, path, MAX_FILE_BYTES + 1) for path in candidate_manifest_paths}
+        manifests = compare_manifests(base_manifests, candidate_manifests, lock_names)
+    else:
+        # 却下は決まったので、Cargo.toml と Cargo.lock は読まない（ビルドスクリプトの N4 も付かない）
+        manifests = ManifestComparison(findings=(over_total,), build_scripts=frozenset())
     findings.extend(manifests.findings)
+    findings.extend(_config_findings(changes, base, worktree.files, candidate.root, repo, context.cpu_count))
 
     for change in changes:
         findings.extend(path_findings(change.path, change.kind, manifests.build_scripts))
@@ -158,13 +184,119 @@ def run_precheck(request: PrecheckRequest, context: PrecheckContext) -> Precheck
         changes=tuple(changes),
         findings=tuple(ordered),
         rust_files=len(rust_changes),
-        manifests=len(base_manifests.keys() | candidate_manifests.keys()),
+        manifests=len(base_manifests.keys() | set(candidate_manifest_paths)),
+        cpu_count=context.cpu_count,
         seconds=round(time.monotonic() - started, 2),
     )
 
 
 def _is_manifest(path: str) -> bool:
     return path.rsplit("/", 1)[-1].casefold() == _MANIFEST_NAME
+
+
+def _is_lock(path: str) -> bool:
+    return path.rsplit("/", 1)[-1].casefold() == _LOCK_NAME
+
+
+def _toml_over_total(manifest_paths: list[str], changes: list[Change], sizes: Mapping[str, int]) -> Finding | None:
+    """読む候補の側の ``Cargo.toml`` と、追加・変更された ``Cargo.lock`` の合計が上限を超えれば、超えたところのファイルに R6。
+
+    1 つで上限（``MAX_FILE_BYTES``）を超えるファイルは、TOML として読まずに R6 にするので数えない。
+    """
+    locks = {change.path for change in changes if _is_lock(change.path) and change.path in sizes}
+    total = 0
+    for path in sorted(set(manifest_paths) | locks):
+        size = sizes[path]
+        if size > MAX_FILE_BYTES:
+            continue
+        total += size
+        if total > MAX_TOML_TOTAL_BYTES:
+            text = f"読む Cargo.toml と変更された Cargo.lock の合計が {_mib(MAX_TOML_TOTAL_BYTES)} MiB を超えるので読みません"
+            return finding("R6", path, text)
+    return None
+
+
+def _base_lock_names(base: Mapping[str, BaseEntry], repo: RepoGit) -> frozenset[str]:
+    """基準の木のすべての ``Cargo.lock`` の、crates.io のパッケージ名の和（v0.3.1 の決めること 3）。読めなければ判定できない。"""
+    names: set[str] = set()
+    for path in sorted(path for path in base if _is_lock(path)):
+        try:
+            names |= read_lock(repo.blob(base[path].oid)).names
+        except ManifestError as error:
+            raise PrecheckError(f"基準の Cargo.lock を読めません（{path}）: {error}") from error
+    return frozenset(names)
+
+
+def _candidate_lock_findings(changes: list[Change], root: Path, lock_names: frozenset[str]) -> list[Finding]:
+    """追加・変更・削除された候補の ``Cargo.lock`` を見る（v0.3.1 の決めること 3）。
+
+    読めなければ R6。``[[package]]`` だけの行の数と読んだ ``package`` の数が違えば、cargo の書く形でないので R6
+    （cargo の ``--locked`` は中身で比べるので通り、行で数える評価器の指標 ``crates`` だけが変わる）。
+    基準のどの ``Cargo.lock`` にも無い crates.io のパッケージ名があれば N3（``--locked`` で使わない lock は
+    中身を書き換えられ、マージされると基準のパッケージ名に入るので、マージの時に人の目に入れる）。
+    消したものも N3（``--locked`` を使わないビルドでは、cargo が解決し直して基準に無いパッケージや版を取り得る）。
+    """
+    findings: list[Finding] = []
+    for change in changes:
+        if not _is_lock(change.path):
+            continue
+        if change.kind is ChangeKind.DELETED:
+            findings.append(finding("N3", change.path, "Cargo.lock を消しました（cargo が解決し直すと、基準に無いパッケージや版を取り得ます）"))
+            continue
+        try:
+            lock = read_lock(_read(root, change.path, MAX_FILE_BYTES + 1))
+        except ManifestError as error:
+            findings.append(finding("R6", change.path, f"候補の Cargo.lock を読めません: {error}"))
+            continue
+        if lock.header_lines != lock.packages:
+            findings.append(
+                finding(
+                    "R6",
+                    change.path,
+                    f"候補の Cargo.lock が cargo の書く形ではありません（[[package]] だけの行が {lock.header_lines} 行、"
+                    f"読んだ package が {lock.packages} 個。評価器は行で数えるので、指標 crates が変わります）",
+                )
+            )
+            continue
+        new = sorted(lock.names - lock_names)
+        if new:
+            shown = ", ".join(new[:_LOCK_LISTED]) + (f" ほか {len(new) - _LOCK_LISTED} 件" if len(new) > _LOCK_LISTED else "")
+            findings.append(finding("N3", change.path, f"基準のどの Cargo.lock にも無い crates.io のパッケージ名があります: {shown}"))
+    return findings
+
+
+def _config_findings(
+    changes: list[Change], base: Mapping[str, BaseEntry], files: Mapping[str, int], root: Path, repo: RepoGit, cpu_count: int
+) -> list[Finding]:
+    """変更された cargo の設定ファイルを ``.cargo/`` ごとにまとめ、効く方のファイルを基準と候補で比べる（v0.3.1 の決めること 2）。
+
+    見つけたものは、その ``.cargo/`` の変更されたファイルのうちパスの順で最初のものに付ける（1 つの ``.cargo/`` につき 1 件）。
+    """
+    changed: dict[str, list[str]] = {}
+    for change in changes:
+        directory = cargo_config_dir(change.path)
+        if directory is not None:
+            changed.setdefault(directory, []).append(change.path)
+    findings: list[Finding] = []
+    for directory in sorted(changed):
+        base_path = _effective_config(directory, base)
+        candidate_path = _effective_config(directory, files)
+        base_file = None if base_path is None else (base_path, repo.blob(base[base_path].oid))
+        candidate_file = None if candidate_path is None else (candidate_path, _read(root, candidate_path, MAX_FILE_BYTES + 1))
+        found = compare_cargo_config(min(changed[directory]), base_file, candidate_file, cpu_count)
+        if found is not None:
+            findings.append(found)
+    return findings
+
+
+def _effective_config(directory: str, paths: Iterable[str]) -> str | None:
+    """``.cargo/``（casefold したもの）の中で cargo が読むファイル。拡張子の無い ``config`` があればそれ、無ければ ``config.toml``。"""
+    candidates = sorted(path for path in paths if cargo_config_dir(path) == directory)
+    for name in ("config", "config.toml"):
+        for path in candidates:
+            if path.rsplit("/", 1)[-1].casefold() == name:
+                return path
+    return None
 
 
 def _irregular_text(path: str) -> str:
@@ -176,7 +308,7 @@ def _irregular_text(path: str) -> str:
 def _rust_findings(
     changes: list[Change], base: Mapping[str, BaseEntry], sizes: Mapping[str, int], root: Path, repo: RepoGit
 ) -> list[Finding]:
-    """変更された ``.rs`` のテストを比べる（T1、T2、H5）。候補の側が大きすぎれば H7 にし、比べ方は全体を飛ばす。
+    """変更された ``.rs`` のテストを比べる（T1、T2、R4）。候補の側が大きすぎれば R6 にし、比べ方は全体を飛ばす。
 
     名前で数えるので、一部のファイルを読まずに比べると数が狂う（読まなかったファイルのテストが消えたように見える）。
     """
@@ -188,12 +320,12 @@ def _rust_findings(
         if size is None:
             continue
         if size > MAX_FILE_BYTES:
-            too_large.append(finding("H7", change.path, f"{_mib(MAX_FILE_BYTES)} MiB を超える .rs ファイルは読みません"))
+            too_large.append(finding("R6", change.path, f"{_mib(MAX_FILE_BYTES)} MiB を超える .rs ファイルは読みません"))
             continue
         total += size
         if total > MAX_RUST_TOTAL_BYTES and not over_total:
             over_total = True  # 合計を超えたところのファイルに 1 件だけ
-            too_large.append(finding("H7", change.path, f"変更された .rs の合計が {_mib(MAX_RUST_TOTAL_BYTES)} MiB を超えるので読みません"))
+            too_large.append(finding("R6", change.path, f"変更された .rs の合計が {_mib(MAX_RUST_TOTAL_BYTES)} MiB を超えるので読みません"))
     if too_large:
         return too_large
 
@@ -231,8 +363,12 @@ def exit_code_of(result: PrecheckResult) -> int:
 
 def format_precheck_summary(result: PrecheckResult) -> str:
     counts = result.counts()
+    notes = sum(1 for item in result.findings if item.decision is Decision.NOTE)
+    verdict_text = _VERDICT_TEXT[result.verdict]
+    if result.verdict is Verdict.PASS and notes:
+        verdict_text += f"、印 {notes} 件"
     lines = [
-        f"事前検査: {result.verdict.value}（{_VERDICT_TEXT[result.verdict]}）",
+        f"事前検査: {result.verdict.value}（{verdict_text}）",
         f"基準: {result.base}",
         f"候補の HEAD: {result.candidate_head}",
         f"変更: 追加 {counts['added']}、変更 {counts['modified']}、削除 {counts['deleted']}",

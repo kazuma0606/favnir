@@ -2,6 +2,50 @@
 
 DELE のループ基盤（`loop/`）の変更履歴。favnir 本体の履歴はルートの [CHANGELOG.md](../CHANGELOG.md)。
 
+## [0.3.1] — 2026-12-18 — 事前検査の「人の判断ゲートへ」を、自動の通過と却下に分ける
+
+計画: [docs/dele/versions/v0.3.1/](../docs/dele/versions/v0.3.1/spec.md)。2026-12-17 のユーザーの判断（候補ごとに人へ許可を求める設計にしない）による。
+
+### Changed
+
+- 事前検査の判定を `pass`（終了コード 0）と `reject`（1）の 2 つにした。`human` と終了コード 4 を無くした。結果の JSON のスキーマを `dele.precheck/2` にし、
+  `findings[].decision` を `reject` か `note`（印）にした。印は判定に影響せず、マージの時に人が見るための記録。JSON に `cpu_count` を足した。
+  要約の各行の頭を `[却下]`・`[印]` にし、印があって通過したときは「pass（通過、印 N 件）」と書く
+- v0.3.0 の H1〜H8 を、却下の R1〜R8 と印の N1〜N5 に分けた:
+  - cargo の設定ファイル: `.cargo/` ごとに効く方のファイル（`config` があればそれ、無ければ `config.toml`）を比べ、`build.jobs` だけの変更で値が範囲の中なら N1、
+    それ以外の変更は R1。範囲は、無い・`"default"`・負の整数・1〜上限の整数（上限は論理 CPU の数と基準の値の大きい方）
+  - 依存: レジストリの既定から使い始める依存は、基準のどの `Cargo.lock` にも crates.io のパッケージとして無い名前なら R2、あれば N3。取得元の変更は、足した依存も含めて、
+    `git`・`registry` など・リポジトリの外の `path` なら R3、中の `path`・`workspace = true` なら N3。互換の区分の変更は N3（基準の側に版の指定があるものだけ）、`optional` は N2。
+    `[patch]`・`[replace]` は R3
+  - 実行の対象になる `bootstrap_*` の増加は R4、`.gitattributes`・`.gitmodules` は R5、候補の側で読み取れないものと cargo の書く形でない `Cargo.lock` は R6。
+    TOML は、tomllib の上限に当たるもの・64 ビットの範囲の外の整数・64 段に達する入れ子（63 段まで）も読めないもの（想定外の例外で終了コード 3 にしない）。
+    読む `Cargo.toml` と変更された `Cargo.lock` の合計が 64 MiB を超えるときも R6（読まない）
+  - ターゲットの `test`・`harness`・`required-features`・`edition`（ターゲットごとに比べる）、`[lints]`、`auto*`、`default-members`、`package`・`workspace.package` の `rust-version`・`edition`、
+    `[profile]` のどの深さでも `debug-assertions`・`overflow-checks` は R7。ターゲットの表のほかの項目（`doctest` を含む）・`[workspace]` のメンバーは N5。
+    `Cargo.toml` の追加・削除、`[workspace]` の表の追加・削除、`package.workspace` は R7（cargo の使う `Cargo.lock` を、評価器の数える `fav/Cargo.lock` から外せないように）。
+    `.rs` で終わらないターゲットの `path` も R7（テストの走査は `.rs` だけを読む）
+  - ビルドスクリプトは N4（2026-12-15 の「人の判断ゲートへ」を改めた）
+- 基準の側の `Cargo.toml` を読めないときを、v0.3.0 の H7 から判定できない（終了コード 3）に変えた（基準は候補では直せないため）
+- 評価器の G3 の確かめ 7（実行の対象になる `bootstrap_*` の増加）の理由の文から「人の判断が要ります」を外し、「事前検査（R4）をすり抜けた変更です」にした
+- 長い文字列のリテラルを含む `.rs` で、事前検査が 1 文字あたり約 600 バイトの記憶を使っていたのを直した（字句の正規表現を所有の量指定子にした。v0.3.0 から）
+- `Cargo.toml` の値を、`==` でなく TOML の形で比べるようにした（変えていない `nan` を変更と記録し、`true` と `1` を同じとみなしていた。v0.3.0 から）
+
+### Added
+
+- `clippy.toml`・`.clippy.toml`・`fav.toml`・`.favfmt`（どの階層でも。検査のツールの設定ファイル）を R8 にした（`fav.toml` の `[lint] allow` で G6 の `fav lint` を黙らせられるため）
+- 外を指すパス（ターゲットの `path`、`package.build`、`package.workspace`、`workspace.members`・`exclude`・`default-members`）を R3 にした。
+  外の判定は `Cargo.toml` のディレクトリと結合して正規化した、リポジトリのルートからの相対パスで行う
+- 基準のすべての `Cargo.lock` の crates.io のパッケージ名を読む（読めなければ判定できない）。追加・変更された候補の `Cargo.lock` を読み、読めなければ R6、
+  基準に無い crates.io のパッケージ名があれば N3。`[[package]]` だけの行の数（評価器の指標 `crates` の数え方）と読んだ `package` の数が違えば R6（見出しの書き方を変えても
+  cargo の `--locked` は通り、指標だけが変わるため）。`[root]` など cargo の書かない上の階層のキーも R6（cargo は `[root]` を `package` の先頭として読む）。`Cargo.lock` の削除は N3
+- `PrecheckContext.cpu_count`（`os.process_cpu_count()`、取れなければ `os.cpu_count()`、それも取れなければ 1）
+- 実物の対照のスクリプト（`precheck_real_controls.py`）を 28 件にした（判定に使う論理 CPU の数を書き、64 以上なら止める。1 つの対照で複数のファイルを変え・消せる。1 つ戻せなくても残りを戻す）
+
+### Notes
+
+- 人に判断を求めるのは、同じタスクで不合格が規定回数を超えた（事前検査の却下と候補が原因の評価器の `error` も数える）とき、版ごとの設計判断、ブランチのマージだけにした（ADR-003 §7）。
+  規定回数の値と停止条件は v0.7.0、`error` の区別は v0.6.0、印を残す場所は v0.4.0 で決める
+
 ## [0.3.0] — 2026-12-17 — 事前検査
 
 計画: [docs/dele/versions/v0.3.0/](../docs/dele/versions/v0.3.0/spec.md)
@@ -30,7 +74,8 @@ DELE のループ基盤（`loop/`）の変更履歴。favnir 本体の履歴は�
 
 ### Notes
 
-- ADR-003 §3 の草案と 2026-12-15 のユーザーの判断から広げた事前検査の規則と、終了コード 4 は人の承認待ち（ADR-003 §3 の「人の承認待ち」の列、v0.3.0 の spec の「人の承認を求める範囲」）
+- ADR-003 §3 の草案と 2026-12-15 のユーザーの判断から広げた事前検査の規則と、終了コード 4 は人の承認待ち（ADR-003 §3 の「人の承認待ち」の列、v0.3.0 の spec の「人の承認を求める範囲」）。
+  2026-12-17 に決着: 却下の拡張（P2、P4、P6、P7、T2）は承認、ほかは 0.3.1 の規則（R1〜R8、N1〜N5）で置き換え、終了コード 4 は無くした
 - 計測のスクリプト（`docs/dele/measurements/scripts/`）: `precheck_real_controls.py`（事前検査の実物の対照 13 件）、`rust_tests_crosscheck.py`（基準の一覧と事前検査の Rust の読み取りの照合）、
   `memory_watchdog.ps1`（`fav-*.exe` の private メモリが上限を超えたらコマンドのプロセスの木を止める）。`g4_gate_check.py` を既知の失敗の表の形に合わせた
 

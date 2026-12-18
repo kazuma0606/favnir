@@ -1045,7 +1045,8 @@ def test_g3_stops_before_running_a_new_bootstrap_test(eval_setup: EvalSetup) -> 
     g3 = g3_only(eval_setup)
 
     assert g3.status is GateStatus.ERROR
-    assert g3.reason is not None and "人の判断が要ります" in g3.reason
+    # 事前検査（R4）をすり抜けた変更の守り。候補ごとに人へ回さない（v0.3.1 の決めること 7）
+    assert g3.reason is not None and "事前検査（R4）をすり抜けた" in g3.reason and "人の判断" not in g3.reason
     assert g3.details["unignored_bootstrap"] == ["driver::self_tests::bootstrap_new"]
     assert not ran_tests(eval_setup)
 

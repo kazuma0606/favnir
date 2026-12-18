@@ -16,13 +16,15 @@ from dataclasses import dataclass, field
 
 from dele.precheck.model import Finding, finding
 
+# 文字列のリテラルの中は所有の量指定子（*+）で読む。2 つの選択肢は重ならず、どちらも `"` を 1 文字目にしないので、
+# 後戻りしても別のマッチは無い。後戻りに備えた状態を 1 文字ごとに積まないので、長い文字列でも記憶を使わない（コードレビュー 2 回目の LOW-1）
 _TOKEN = re.compile(
     r"""
     (?P<ws>[\t\n\x0b\x0c\r\x20\x85\u200e\u200f\u2028\u2029]+)
   | (?P<line>//[^\n]*)
   | (?P<block>/\*)
   | (?P<raw>(?:br|cr|r)(?P<hashes>\#*)")
-  | (?P<str>(?:b|c)?"(?:[^"\\]|\\[\s\S])*")
+  | (?P<str>(?:b|c)?"(?:[^"\\]|\\[\s\S])*+")
   | (?P<open_str>(?:b|c)?"[\s\S]*)
   | (?P<char>b?'(?:[^'\\\n]|\\(?:u\{[0-9A-Fa-f_]{1,8}\}|x[0-9A-Fa-f]{2}|[\s\S]))')
   | (?P<life>'(?:r\#)?[^\W\d]\w*)
@@ -47,7 +49,7 @@ class RustTest:
 
     - ``affects_result``: 合否を変える属性（``ignore``、``cfg``、``should_panic``、それらを含む ``cfg_attr``）が付いている（T2 で数える。本体の先頭の ``#![...]`` も含む）
     - ``surely_ignored``: 素の ``#[ignore]``・``#[ignore = "…"]``（本体の先頭の ``#![ignore]`` も）が付いている
-      （H5 で数える。``cfg_attr`` の中の ``ignore`` は条件しだいで実行されるので含めない）
+      （R4 で数える。``cfg_attr`` の中の ``ignore`` は条件しだいで実行されるので含めない）
     """
 
     name: str
@@ -278,7 +280,7 @@ def _tally(tests: Iterable[tuple[str, RustTest]]) -> dict[str, _Tally]:
 
 
 def compare_tests(base: Iterable[tuple[str, RustTest]], candidate: Iterable[tuple[str, RustTest]]) -> list[Finding]:
-    """変更された ``.rs`` ファイルのテストを、基準の側と候補の側で名前ごとに数えて比べる（T1、T2、H5）。
+    """変更された ``.rs`` ファイルのテストを、基準の側と候補の側で名前ごとに数えて比べる（T1、T2、R4）。
 
     ``path`` は、その名前のテストがあった基準の側のファイル（無ければ候補の側のファイル）のうち、パスの順で最初のもの。
     """
@@ -304,10 +306,10 @@ def compare_tests(base: Iterable[tuple[str, RustTest]], candidate: Iterable[tupl
         if name.startswith(_BOOTSTRAP_PREFIX) and new.running > old.running:
             findings.append(
                 finding(
-                    "H5",
+                    "R4",
                     path,
                     f"テスト {name} の実行の対象（素の #[ignore] の無いもの）が {old.running} 件から {new.running} 件に増えました"
-                    "（メモリを使い果たし得る）",
+                    "（メモリを使い果たし得るので、メモリの上限を付ける v0.7.0 まで却下）",
                 )
             )
     return findings

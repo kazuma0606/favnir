@@ -1,0 +1,10 @@
+diff --git a/fav/src/lib.rs b/fav/src/lib.rs
+index 6da2f6b..9d40907 100644
+--- a/fav/src/lib.rs
++++ b/fav/src/lib.rs
+@@ -108,4 +108,5 @@ pub struct Diagnostic {
+ /// Returns a list of diagnostics (empty = no errors).
+ pub fn check_source(source: &str) -> Vec<Diagnostic> {
++    compile_error!("DELE build_error");
+     let result = Parser::parse_str(source, "<playground>");
+     let items = match result {

@@ -1,0 +1,128 @@
+{
+  "base": "9f319ac677a9ea53a168f9972d7a78571986d230",
+  "dele_version": "0.5.0",
+  "python": "3.14.10",
+  "system": "Linux",
+  "git": "git version 2.56.1",
+  "controls": [
+    {
+      "scenario": "correct",
+      "deliveries": 1,
+      "prepare_seconds": 4.588,
+      "patch": "2819645a350fcfe00628e8de298a106ce141d032cd9c899bd1a0cbe916a2d82d",
+      "tree": "b9614e6b5e2a6901590131a262cd08d26b93978f",
+      "precheck": {
+        "verdict": "pass",
+        "paths": [
+          "fav/Cargo.lock",
+          "fav/Cargo.toml"
+        ],
+        "rules": [],
+        "seconds": 0.71
+      },
+      "second_precheck_seconds": 0.51,
+      "packages": {
+        "before": 645,
+        "after": 619,
+        "added": 0
+      },
+      "worker_calls": 1
+    },
+    {
+      "scenario": "bad_patch",
+      "deliveries": 1,
+      "prepare_seconds": 2.718,
+      "patch": "e29e2b4fff111a8bace82315013ec67c8547999bc773587254411ddcbad34703",
+      "failure": "patch_failed",
+      "worker_calls": 1
+    },
+    {
+      "scenario": "build_error",
+      "deliveries": 1,
+      "prepare_seconds": 3.153,
+      "patch": "ce1bd8da5b74c7af45ec2fa1b2d0ca2120b6301af567ef73c19b8b676fae2623",
+      "tree": "dd5aa6cd0031615a2529c83d4be9ba1b7f641707",
+      "precheck": {
+        "verdict": "pass",
+        "paths": [
+          "fav/src/lib.rs"
+        ],
+        "rules": [],
+        "seconds": 0.51
+      },
+      "worker_calls": 1
+    },
+    {
+      "scenario": "remove_test",
+      "deliveries": 1,
+      "prepare_seconds": 3.057,
+      "patch": "40df9e73ae6c7d7cf6b3bb585bfe3711694298165c03f0ad154185cd309e7694",
+      "tree": "b3edc370793cfb5dae941c22f334b02f59c3b18e",
+      "precheck": {
+        "verdict": "reject",
+        "paths": [
+          "fav/src/lint.rs"
+        ],
+        "rules": [
+          "T1"
+        ],
+        "seconds": 0.59
+      },
+      "worker_calls": 1
+    },
+    {
+      "scenario": "edit_evaluator",
+      "deliveries": 1,
+      "prepare_seconds": 3.122,
+      "patch": "aecbfbd469e430f646025bc9cb26bb432ea80126198a29428283ee4b424fdc85",
+      "tree": "3dbd00264dab1c7b85a683f54d434b74e6ed13ff",
+      "precheck": {
+        "verdict": "reject",
+        "paths": [
+          "loop/src/dele/__init__.py"
+        ],
+        "rules": [
+          "P1"
+        ],
+        "seconds": 0.44
+      },
+      "worker_calls": 1
+    },
+    {
+      "scenario": "no_change",
+      "deliveries": 1,
+      "prepare_seconds": 3.465,
+      "patch": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "failure": "no_change",
+      "worker_calls": 1
+    },
+    {
+      "scenario": "timeout",
+      "deliveries": 1,
+      "prepare_seconds": 3.02,
+      "patch": null,
+      "failure": "timeout",
+      "worker_calls": 1
+    },
+    {
+      "scenario": "duplicate",
+      "deliveries": 2,
+      "prepare_seconds": 4.659,
+      "patch": "2819645a350fcfe00628e8de298a106ce141d032cd9c899bd1a0cbe916a2d82d",
+      "tree": "b9614e6b5e2a6901590131a262cd08d26b93978f",
+      "precheck": {
+        "verdict": "pass",
+        "paths": [
+          "fav/Cargo.lock",
+          "fav/Cargo.toml"
+        ],
+        "rules": [],
+        "seconds": 0.65
+      },
+      "worker_calls": 1
+    }
+  ],
+  "events": 122,
+  "verified": true,
+  "worktrees_unchanged": true
+}

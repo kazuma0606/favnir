@@ -144,9 +144,42 @@ uv run dele --state-dir ../../dele-state state verify
 | `state.db` | SQLite のイベント列と状態の写し。WAL の補助ファイルを伴うことがある |
 | `artifacts/sha256/<先頭 2 文字>/<SHA-256>` | イベントが参照する成果物。1 件 1 GiB まで |
 | `artifacts/tmp/` | 書きかけの成果物 |
+| `w/<step_id>/` | 試行ごとに作る一時的な linked worktree |
 
 終了コードは成功が 0、`verify` で見つかった食い違いが 1、引数・設定・置き場の誤りが 2、ロックの競合や読み書きの失敗などが 3、Ctrl+C が 130。
 実行やタスクの登録は将来の制御ループが行う。詳細は [ADR-005](../docs/dele/adr/005-state-store.md) と [v0.4.0 の仕様](../docs/dele/versions/v0.4.0/spec.md) を参照。
+
+## Worker と候補の準備（Python）
+
+`dele.worker` の `Worker` を実装すると推論先を差し替えられる。渡すのは `WorkerRequest` と制限時間だけで、応答の本文は UTF-8 の unified diff として扱う。
+実装済みの `FakeWorker` は固定パッチと異常時の動作を返す。モデルの起動やネットワークは不要。
+
+```python
+from dele.worker import FakeWorker, Message, WorkerRequest
+
+request = WorkerRequest(
+    role="実装", model_id="fake", messages=(Message("user", "未使用の依存を外す"),),
+    num_ctx=32768, max_tokens=4096, temperature=0, seed=1,
+)
+reply = FakeWorker("correct").generate(request, timeout_seconds=10)
+```
+
+上の例は応答をメモリ上で確認するだけ。状態ストアに記録して候補を用意する場合は、開始済みで step がまだない試行を使う。
+
+```python
+from dele.worker import PreparedCandidate, prepare_candidate
+
+with prepare_candidate(writer, attempt_id, FakeWorker("correct"), request, timeout_seconds=10) as result:
+    if isinstance(result, PreparedCandidate):
+        print(result.candidate.root, result.tree, result.patch.sha256)
+    else:
+        print(result.reason)
+```
+
+- `writer` は開いている `StateWriter`、`attempt_id` はそのストアの試行の ID。作業ツリーはブロック内だけで使う。基準コミットとパッチから得た tree を記録し、後で評価が書いたファイルを取り込まない。
+- 入力、応答、元のパッチを成果物に残す。入力には資格情報を入れない。時間切れ、空の差分、適用できない差分は不合格の理由を返す。環境の故障は例外で知らせる。
+- 試行の取得と終了は呼び出し側が行う。中断時や作業ツリーを照合できないときは自動削除しない。再開時の照合は v0.6.0 で扱う。
+- [9 シナリオと制限](../docs/dele/versions/v0.5.0/spec.md)・[実物での計測スクリプト](../docs/dele/measurements/scripts/worker_controls.py)。正解パッチの基準は favnir v110.0.1（`9f319ac`）。
 
 ## 開発
 

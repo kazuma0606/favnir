@@ -260,11 +260,21 @@ class StateWriter:
 
     def __init__(self, db: sqlite3.Connection, location: StateLocation, context: StateContext, hooks: WriterHooks):
         self._db = db
+        self._location = location
         self._context = context
         self._hooks = hooks
         self._broken = False
         self.model = machine.replay(_events(db))
         self.artifacts = ArtifactStore(location, after_tmp=hooks.after_artifact_tmp, after_placed=hooks.after_artifact_placed)
+
+    @property
+    def location(self) -> StateLocation:
+        return self._location
+
+    @property
+    def usable(self) -> bool:
+        """確定が不明な場合や閉じた後には、掃除の意図も追記できない。"""
+        return not self._broken
 
     @classmethod
     @contextmanager

@@ -1,0 +1,17 @@
+diff --git a/fav/src/lint.rs b/fav/src/lint.rs
+index 4e3b407..4e59f43 100644
+--- a/fav/src/lint.rs
++++ b/fav/src/lint.rs
+@@ -2763,12 +2763,4 @@ mod tests {
+     }
+
+-    #[test]
+-    fn lint_snake_case_ok() {
+-        assert!(is_snake_case("foo_bar"));
+-        assert!(is_snake_case("main"));
+-        assert!(is_snake_case("_unused"));
+-        assert!(is_snake_case("fn2"));
+-    }
+-
+     #[test]
+     fn lint_snake_case_fail() {

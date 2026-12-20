@@ -30,7 +30,9 @@ Favnir 言語そのものの ADR は [docs/adr/](../adr/) にあり、番号は�
   判定は `pass`・`reject` だけ（終了コード 4 は無い）。人が見るのは、規定回数を超えた不合格、版ごとの設計判断、マージの時の印のまとめだけ（ADR-003 §7）
 - DELE v0.4.0（状態ストア、`dele state`）: 完了（2026-12-20）。[spec](versions/v0.4.0/spec.md)・[plan](versions/v0.4.0/plan.md)・[tasks](versions/v0.4.0/tasks.md)。
   [ADR-005](adr/005-state-store.md) に沿って実装し、[強制終了 200 回](measurements/2026-12-20-state-store.md)で確定通知を受けたイベントの欠落は 0 件。Windows 実機でのジャンクションの確認は持ち越し
-- 次は DELE v0.5.0（Worker の差し替え口、偽の Worker、作業ツリーへのパッチの適用）
+- DELE v0.5.0（Worker の差し替え口、偽の Worker、作業ツリーへのパッチの適用）が完了（2026-12-20）。[spec](versions/v0.5.0/spec.md)・[plan](versions/v0.5.0/plan.md)・[tasks](versions/v0.5.0/tasks.md)。
+  [実物の対照 8 件](measurements/2026-12-20-worker-controls.md)と試験用の子の中断で 9 シナリオを確認。正解は事前検査を通過。評価器の実行と変更の採用は次の版で扱う
+- 次は DELE v0.6.0（制御ループの一周、再開時の照合、評価結果を使った記録と報告）
 
 ## ロードマップ（2026-12-10 承認、概要レベル）
 
@@ -84,3 +86,4 @@ DELE の各バージョンの spec / plan / tasks は `docs/dele/versions/vX.Y.Z
 | [2026-12-10〜16](measurements/2026-12-10-evaluator-baseline.md) | 評価器（DELE v0.2.0）による基準コミットの評価。G4 の確認、不合格の原因、指標の基準値。v0.2.1 の評価し直し（§6） |
 | [2026-12-16〜18](measurements/2026-12-16-precheck.md) | 事前検査（DELE v0.3.0）の実物の対照、基準の一覧（無視されたテスト名、`.fav` のテスト名）と照合、新しい基準での評価、メモリの見張り、評価器の対照 C1〜C3。§9 は v0.3.1 の規則での実物の対照 28 件 |
 | [2026-12-20](measurements/2026-12-20-state-store.md) | 状態ストア（DELE v0.4.0）の強制終了 200 回、確定済みのイベントと開き直しにかかった時間 |
+| [2026-12-20](measurements/2026-12-20-worker-controls.md) | 偽の Worker とパッチ適用（DELE v0.5.0）の対照、作業ツリーの分離と掃除、事前検査と記録の照合 |

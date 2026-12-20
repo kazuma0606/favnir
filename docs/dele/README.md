@@ -28,7 +28,7 @@ Favnir 言語そのものの ADR は [docs/adr/](../adr/) にあり、番号は�
 - DELE v0.3.1（事前検査の「人の判断ゲートへ」を、自動の通過（印）と却下に分ける）: 完了（2026-12-18。2026-12-17 のユーザーの判断による）。
   [spec / plan / tasks](versions/v0.3.1/tasks.md)、[計測記録 §9](measurements/2026-12-16-precheck.md)（実物の対照 28 件、C1〜C3 の変更での事前検査）。
   判定は `pass`・`reject` だけ（終了コード 4 は無い）。人が見るのは、規定回数を超えた不合格、版ごとの設計判断、マージの時の印のまとめだけ（ADR-003 §7）
-- 次の作業: DELE v0.4.0（状態ストア。ADR-005 から）
+- DELE v0.4.0（状態ストア）: 計画中（2026-12-18〜）。[spec / plan / tasks](versions/v0.4.0/spec.md)、[ADR-005](adr/005-state-store.md) の草案を起票し、実装の前に人の承認を求める
 
 ## ロードマップ（2026-12-10 承認、概要レベル）
 
@@ -69,6 +69,7 @@ DELE の各バージョンの spec / plan / tasks は `docs/dele/versions/vX.Y.Z
 | [002](adr/002-model-gateway-local-first.md) | 推論は差し替え可能な部品にし、ローカル LLM から始める | 提案（一部確定） |
 | [003](adr/003-evaluator-trust-boundary.md) | 完了の判断は決定的な評価器が持ち、AI の監査はその上に重ねる | 提案 |
 | [004](adr/004-disk-and-resource-budget.md) | ディスクと GPU を予算として扱い、ループの単位ごとに空きを確保する | 提案（一部確定） |
+| [005](adr/005-state-store.md) | 状態はイベントの追記で残し、成果物を先に保存してから DB のトランザクションで確定する | 提案（草案。承認待ち） |
 
 予定（構想書 §14.4）: 状態機械、Checkpoint のスキーマ、イベントのスキーマ、永続化の順序、冪等性、lease / fencing、障害からの復旧。
 

@@ -285,8 +285,8 @@ def test_tilde_user_form_is_rejected(layout: Layout) -> None:
         ("${HOME}/dele", "環境変数"),
         (" ", "末尾が空白"),
         ("state.", "末尾が空白か「.」"),
-        ("a \\state", "末尾が空白"),
-        ("a.\\state", "末尾が空白か「.」"),
+        (str(Path("a ") / "state"), "末尾が空白"),
+        (str(Path("a.") / "state"), "末尾が空白か「.」"),
     ],
 )
 def test_invalid_path_strings_are_rejected(layout: Layout, raw: str, message: str) -> None:
@@ -579,3 +579,16 @@ def test_load_config_without_a_checkout_is_an_error(tmp_path: Path, monkeypatch:
 
     with pytest.raises(ConfigError, match="チェックアウトが見つかりません"):
         load_config(state_dir=str(tmp_path / "state"), config_path=None)
+
+
+def test_effective_state_dir_keeps_original_path(layout: Layout) -> None:
+    file = write_config(layout.cwd / "sub" / "dele.toml", '[paths]\nstate_dir="../state"\n')
+    cases = [
+        (resolve(layout), layout.local / "dele"),
+        (resolve(layout, cli="~/sub/../state"), layout.home / "sub" / ".." / "state"),
+        (resolve(layout, env={ENV_STATE_DIR: "a/../b"}), layout.cwd / "a" / ".." / "b"),
+        (resolve(layout, config=str(file)), file.parent / ".." / "state"),
+    ]
+    for config, given in cases:
+        assert config.state_dir_given == given
+        assert config.state_dir == given.resolve()

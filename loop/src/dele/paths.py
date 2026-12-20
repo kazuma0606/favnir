@@ -32,7 +32,12 @@ def get_home(home: HomeGetter, *, what: str) -> Path:
 
 
 def resolve_path_arg(raw: str, *, base: Path, home: HomeGetter, what: str) -> Path:
-    """利用者が指定したパスの文字列を検証し、``base`` 基準の絶対パスにしてから正規化する。
+    """パスの検証後にリンクをたどり、正規化した絶対パスを返す。"""
+    return normalize(absolute_path_arg(raw, base=base, home=home, what=what), what=what)
+
+
+def absolute_path_arg(raw: str, *, base: Path, home: HomeGetter, what: str) -> Path:
+    """パスの文字列を検証し、リンクをたどらず、``..`` を残した絶対パスを返す。
 
     ``Path.resolve()`` は相対パスをプロセスのカレントで解決するので、先に ``base`` で絶対パスにする。
     ``~`` と ``~/...`` は ``home`` で展開する（``Path.expanduser()`` は注入した ``home`` を使わないので使わない）。
@@ -42,7 +47,7 @@ def resolve_path_arg(raw: str, *, base: Path, home: HomeGetter, what: str) -> Pa
     _check_parts(path, raw=raw, what=what)
     if not path.is_absolute():
         path = base / path
-    return normalize(path, what=what)
+    return path
 
 
 def normalize(path: Path, *, what: str) -> Path:

@@ -29,6 +29,7 @@ from typing import cast
 from dele.errors import ConfigError
 from dele.paths import (
     HomeGetter,
+    absolute_path_arg,
     check_drive_letter,
     find_git_dirs,
     find_repo_root,
@@ -69,9 +70,10 @@ class Source(StrEnum):
 
 @dataclass(frozen=True)
 class Config:
-    """有効な設定。パスはすべて正規化した絶対パス。"""
+    """有効な設定。state_dir_given はリンクをたどる前、ほかは正規化済みの絶対パス。"""
 
     state_dir: Path
+    state_dir_given: Path
     state_dir_source: Source
     config_file: Path | None
     repo_root: Path | None
@@ -119,26 +121,28 @@ def resolve_config(
     config_file: Path | None = None
     candidates: list[tuple[Path, Source]] = []
     if cli_state_dir is not None:
-        candidates.append((resolve_path_arg(cli_state_dir, base=cwd, home=home, what="--state-dir"), Source.CLI))
+        candidates.append((absolute_path_arg(cli_state_dir, base=cwd, home=home, what="--state-dir"), Source.CLI))
     env_state_dir = env.get(ENV_STATE_DIR, "")
     if env_state_dir != "":
-        candidates.append((resolve_path_arg(env_state_dir, base=cwd, home=home, what=ENV_STATE_DIR), Source.ENV))
+        candidates.append((absolute_path_arg(env_state_dir, base=cwd, home=home, what=ENV_STATE_DIR), Source.ENV))
     if config_path is not None:
         config_file = resolve_path_arg(config_path, base=cwd, home=home, what="--config")
         file_state_dir = _read_config_file(config_file, home=home)
         if file_state_dir is not None:
             candidates.append((file_state_dir, Source.FILE))
     if not candidates:
-        default = normalize(default_state_dir(env, platform, home), what="既定の状態の置き場")
+        default = default_state_dir(env, platform, home)
         candidates.append((default, Source.DEFAULT))
 
     # 上書きされるものも含めて、指定された場所をすべて検証する
-    for candidate, _ in candidates:
+    normalized = [normalize(path, what="状態の置き場") for path, _ in candidates]
+    for candidate in normalized:
         _check_state_dir_location(candidate, protected)
 
-    state_dir, source = candidates[0]
+    given, source = candidates[0]
     return Config(
-        state_dir=state_dir,
+        state_dir=normalized[0],
+        state_dir_given=given,
         state_dir_source=source,
         config_file=config_file,
         repo_root=resolved_repo_root,
@@ -221,4 +225,4 @@ def _read_config_file(path: Path, *, home: HomeGetter) -> Path | None:
     state_dir = paths["state_dir"]
     if not isinstance(state_dir, str):
         raise ConfigError(f"設定ファイルの paths.state_dir は文字列でなければなりません（{path}）")
-    return resolve_path_arg(state_dir, base=path.parent, home=home, what=f"設定ファイルの paths.state_dir（{path}）")
+    return absolute_path_arg(state_dir, base=path.parent, home=home, what=f"設定ファイルの paths.state_dir（{path}）")

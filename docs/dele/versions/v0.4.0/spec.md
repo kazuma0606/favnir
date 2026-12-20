@@ -1,11 +1,11 @@
 # DELE v0.4.0 — 状態ストア
 
 Date: 2026-12-18
-Status: 計画（ADR-005 の承認待ち）
+Status: 完了（2026-12-20。Windows 実機での確認は持ち越し）
 
 **前提**: DELE v0.3.1 完了（`de9bb89`）
 **対象マイルストーン**: DELE v1.0.0 — Walking Skeleton
-**依存関係**: v0.1.0、[ADR-005](../../adr/005-state-store.md)（本版の計画で起票。実装の前に人の承認を求める）
+**依存関係**: v0.1.0、[ADR-005](../../adr/005-state-store.md)（2026-12-20 承認）
 **ブランチ**: `exp/dele`
 **ロードマップ**: [roadmap-dele-v0.1-v1.0.md](../../roadmap/roadmap-dele-v0.1-v1.0.md) の v0.4.0
 
@@ -31,7 +31,7 @@ Status: 計画（ADR-005 の承認待ち）
 
 ## 人の承認を求める範囲
 
-実装の前に、ADR-005 の決定（§1〜§9）の承認を求める（ADR-003 §7 の「版ごとの設計判断」）。§1〜§9 はすべて後の版の作りを縛る。とくに見てほしいのは次のもの。
+実装前の 2026-12-20 に ADR-005 の決定（§1〜§9）の承認を得た（ADR-003 §7 の「版ごとの設計判断」）。後の版にも関わる承認範囲を以下に記す。
 
 1. **記録の形**: イベントを正とし、run・task・attempt・step・印の表はその写しにする。版を上げるのは前提・必須の項目・意味を変えるとき、消すとき、中身の上限を下げるとき、表の形を変えるときだけで、PoC の間は移行を作らず置き場を作り直す（§2・§8）
 2. **状態機械**: 対象と状態、`failed`（規定回数に数える）と `aborted`（数えない）の理由の分け方、
@@ -365,11 +365,11 @@ OS ごとの呼び出し（`st_file_attributes`、`st_reparse_tag`、`msvcrt`、
   - `precheck_summary`: 制御文字を逃がす、切り詰める、20 件と総数、却下の規則、`schema` の違い
   - 正規化した JSON がキーの順に依らない
 - `test_state_store.py`:
-  - 追記して開き直すと同じ状態
+  - 追記して開き直すと同じ状態。型注釈の契約を外れて未知の種類や不正な ID、成果物の参照を渡しても、再生できない行を残さず `EventError` を返す
   - すべての種類のイベントで、同じイベントを 2 回追記しても `events` と写しの表が変わらない（`applied=False`）。書き手を開き直した後の 2 回目も同じ
   - 同じ `event_id` で中身（成果物の参照を含む）が違えば `EventConflict` で何も書かない、前提に合わないイベントで何も書かない、成果物が無い・大きさが違うと何も書かない
   - ロックの外で書かれた（`max(seq)` がモデルと違う）と `StateCorrupt`
-  - `COMMIT` が例外を出した後（差し替えて確かめる）は `WriterBroken`。開き直して同じイベントを追記すると、確定していれば `applied=False`
+  - `BEGIN IMMEDIATE` の直後の例外は取り消して同じ書き手でやり直せる。`COMMIT` が例外を出した後（差し替えて確かめる）は `WriterBroken`。開き直して同じイベントを追記すると、確定していれば `applied=False`
   - 乱数の種を決めて作った正しいイベントの列（`state_gen.py`）を追記すると、写しの表（`notes` を含む）が当て直しの結果と同じ
   - `PRAGMA` の値、スキーマの版の違いで開かない、目印だけで DB の無い置き場に `show`・`verify` をしても `state.db` ができない
   - `verify` が見つけるもの（写しの行を書き換えた、成果物を消した・書き換えた・リンクにした、`meta` と目印の食い違い、当て直せないイベント（最初の `seq`））と、知らせるだけのもの（参照されない成果物、書きかけ）
@@ -386,17 +386,17 @@ OS ごとの呼び出し（`st_file_attributes`、`st_reparse_tag`、`msvcrt`、
 
 ## 完了条件
 
-- [ ] ADR-005 の決定を人が承認した（実装の前）
-- [ ] 決めること 1〜8 を実装し、§テストのテストを足す
-- [ ] 同じイベントを 2 回追記しても状態が変わらない（ロードマップの完了条件）: すべての種類のイベントで、開き直した後も含めて確かめる
-- [ ] 途中でプロセスを止めても、最後に確定したイベントまでの状態が残る（ロードマップの完了条件）: 止める所を決めた試験と止める時刻を決めない試験が通り、
+- [x] ADR-005 の決定を人が承認した（実装の前）
+- [x] 決めること 1〜8 を実装し、§テストのテストを足す
+- [x] 同じイベントを 2 回追記しても状態が変わらない（ロードマップの完了条件）: すべての種類のイベントで、開き直した後も含めて確かめる
+- [x] 途中でプロセスを止めても、最後に確定したイベントまでの状態が残る（ロードマップの完了条件）: 止める所を決めた試験と止める時刻を決めない試験が通り、
   計測の 200 回で食い違いと失ったイベントが 0、`ready` の後に止めて 1 件以上確定した回が 150 回以上
-- [ ] 置き場の守り（決めること 1）の試験が通る。パスの途中のジャンクションは本物のジャンクションで確かめる
-- [ ] 事前検査の印を `precheck` の step の結果に残し、run ごとに引ける
-- [ ] `uv run basedpyright` が 0 件、`uv run pytest` と `uv run python -X warn_default_encoding -m pytest` がすべて通る（skip の数と理由を記録する）
-- [ ] `uv sync --locked` が通り、`dele --version` が `dele 0.4.0`
-- [ ] §変更するファイルのほかに差分が無い（`loop/` と `docs/dele/` だけ。`.claude/settings.local.json` は除く）
-- [ ] 文書の更新: ADR-005 の状態、ADR-001（決定 9 の対策、未決定事項）、ADR-003 §7（印を残す場所）、ロードマップの v0.4.0 と v0.8.0 の依存（v0.7.0 を足す。ADR-005 の影響）、`docs/dele/README.md`、`loop/README.md`、`loop/CHANGELOG.md`、計測記録
+- [x] 置き場の守り（決めること 1）の試験が通る。2026-12-20 に、Linux での全検証の通過を本版の完了条件とし、本物のジャンクションを使う試験の Windows 実機での実行を持ち越すことを承認。試験は残し、skip の理由を記録する
+- [x] 事前検査の印を `precheck` の step の結果に残し、run ごとに引ける
+- [x] `uv run basedpyright` が 0 件、`uv run pytest` と `uv run python -X warn_default_encoding -m pytest` がすべて通る（skip の数と理由を記録する）
+- [x] `uv sync --locked` が通り、`dele --version` が `dele 0.4.0`
+- [x] §変更するファイルのほかに差分が無い（`loop/` と `docs/dele/` だけ。`.claude/settings.local.json` は除く）
+- [x] 文書の更新: ADR-005 の状態、ADR-001（決定 9 の対策、未決定事項）、ADR-003 §7（印を残す場所）、ロードマップの v0.4.0 と v0.8.0 の依存（v0.7.0 を足す。ADR-005 の影響）、`docs/dele/README.md`、`loop/README.md`、`loop/CHANGELOG.md`、計測記録
 
 ## 検証コマンド
 
@@ -408,11 +408,14 @@ uv run basedpyright
 uv run pytest
 uv run python -X warn_default_encoding -m pytest
 cd ..
-# 計測（置き場は終わったら消す）
-W="$LOCALAPPDATA/dele-v040"
-mkdir -p "$W"
-uv run --locked --project loop python docs/dele/measurements/scripts/state_kill_test.py "$W/store" --rounds 200 --seed <種>
-rm -rf "$W"
+# 計測専用の未作成のディレクトリを使う。スクリプトは自分で作った store だけを消す
+(
+  set -e
+  W="${LOCALAPPDATA:?}/dele-v040"
+  mkdir "$W"
+  uv run --locked --project loop python docs/dele/measurements/scripts/state_kill_test.py "$W/store" --rounds 200 --seed 20261220
+  rmdir "$W"
+)
 git diff --name-only de9bb89 && git status --short --untracked-files=all
 ```
 
@@ -451,6 +454,7 @@ git diff --name-only de9bb89 && git status --short --untracked-files=all
 - 新規: `loop/tests/test_state_location.py`、`test_state_model.py`、`test_state_store.py`、`test_state_artifacts.py`、`test_state_lock.py`、`test_state_crash.py`、`test_state_cli.py`、
   強制終了の試験の子プロセス（`loop/tests/state_child.py`）と、正しいイベントの列の生成器（`loop/tests/state_gen.py`）
 - `loop/tests/test_cli.py`（版の期待）、`loop/tests/test_config.py`・`test_paths.py`（`state_dir_given`）
+- Linux で既存の試験が Windows の環境を前提にしていたため、`loop/tests/` の `test_cli.py`・`test_config.py`・`test_environ.py`・`test_process.py` の入力と期待値を OS に合わせる（評価器の実装は変えない）
 - `loop/pyproject.toml`、`loop/uv.lock`（0.4.0）、`loop/README.md`、`loop/CHANGELOG.md`
 - 新規: `docs/dele/measurements/scripts/state_kill_test.py`、計測記録と `docs/dele/measurements/data/` の出力
 - `docs/dele/adr/005-state-store.md`（新規）、`001-scope-and-process.md`、`003-evaluator-trust-boundary.md`

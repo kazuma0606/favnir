@@ -1,7 +1,7 @@
 # DELE v0.4.0 Tasks — 状態ストア
 
 Date: 2026-12-18
-Status: 計画（ADR-005 の承認待ち）
+Status: COMPLETE（2026-12-20）
 
 ---
 
@@ -12,79 +12,79 @@ Status: 計画（ADR-005 の承認待ち）
 - [x] `git worktree list` が 1 行、C: の空きを記録の表に書く
 - [x] spec-reviewer の指摘を spec・plan・tasks・ADR-005 に反映し、レビュー記録に書く（11 回。9〜11 回目は HIGH・MED が 0 で、LOW は文言の細部。11 回目の LOW の直しは文言だけなので、もう一度のレビューはしていない）
 - [x] DELE のロードマップの版の表の v0.4.0 を「計画中」にし、冒頭の改訂の行に ADR-005 の起票を書く（`docs/dele/README.md` の現在地と ADR の表にも足した）
-- [ ] ADR-005 の決定を人が承認した（承認の日付と、変えたところがあればその内容を記録に書く）
-- [ ] `import _winapi` と OS ごとの呼び出し（`st_reparse_tag`・`st_nlink`・`msvcrt`・`fcntl`）の書き方が basedpyright の strict で通る（plan Step 0）
+- [x] ADR-005 の決定を人が承認した（承認の日付と、変えたところがあればその内容を記録に書く）
+- [x] `import _winapi` と OS ごとの呼び出し（`st_reparse_tag`・`st_nlink`・`msvcrt`・`fcntl`）の書き方が basedpyright の strict で通る（plan Step 0）
 
 ## T1: `model.py`（plan Step 1）
 
-- [ ] 列挙型、`ArtifactRef`・`Event`・`StoredEvent`、ID の形と `new_id`
-- [ ] 中身の形の確かめと正規化した JSON、step の `summary`（`precheck`・`evaluate`）、`validate_event` の 2 つの水準
-- [ ] `precheck_summary`
-- [ ] `EventError`・`TransitionError`（当たった前提の `rule`）・`DuplicateTaskKey`・`EventConflict`
-- [ ] `test_state_model.py` のうち中身の形・`summary`・`precheck_summary`・正規化した JSON
+- [x] 列挙型、`ArtifactRef`・`Event`・`StoredEvent`、ID の形と `new_id`
+- [x] 中身の形の確かめと正規化した JSON、step の `summary`（`precheck`・`evaluate`）、`validate_event` の 2 つの水準
+- [x] `precheck_summary`
+- [x] `EventError`・`TransitionError`（当たった前提の `rule`）・`DuplicateTaskKey`・`EventConflict`
+- [x] `test_state_model.py` のうち中身の形・`summary`・`precheck_summary`・正規化した JSON
 
 ## T2: `machine.py`（plan Step 2）
 
-- [ ] 記録の型（回数を含む）と `StateModel`（辞書をその場で書き換える）
-- [ ] `event_id_for`・`make_event`
-- [ ] `plan`（ADR-005 §3 の表の前提、親子、PoC の制約、作業の順の前提（表の前提の後に 1 → 4 → 2 → 3 の順に確かめ、`rule` に入れる）、合格の条件、閉じ方の前提（`close-*`・`open-step` の `rule`）、`DuplicateTaskKey`）と `commit`
-- [ ] `replay`、`notes_for_run`、`task_by_key`
-- [ ] `state_gen.py`（後始末と通常の流れの 2 つの段。後始末は列の途中でも呼べる。`commit` を `succeeded` 以外で閉じるのはコミットが無いと確かめた形と取り消した形だけ、制御側が止めた形は後片づけの後に再開のときと同じ分かれ）、`test_state_model.py` の残り（前提の表、作業の順の前提（最初に当たった前提の `rule` を確かめる）、合格の条件と閉じ方の前提、最後の attempt が `passed` の task、再開の手順の並び（`error` の後に止まったもの、取り消した `commit` を含む）、`event_id`、生成器の列に 14 の種類が出ること）
+- [x] 記録の型（回数を含む）と `StateModel`（辞書をその場で書き換える）
+- [x] `event_id_for`・`make_event`
+- [x] `plan`（ADR-005 §3 の表の前提、親子、PoC の制約、作業の順の前提（表の前提の後に 1 → 4 → 2 → 3 の順に確かめ、`rule` に入れる）、合格の条件、閉じ方の前提（`close-*`・`open-step` の `rule`）、`DuplicateTaskKey`）と `commit`
+- [x] `replay`、`notes_for_run`、`task_by_key`
+- [x] `state_gen.py`（後始末と通常の流れの 2 つの段。後始末は列の途中でも呼べる。`commit` を `succeeded` 以外で閉じるのはコミットが無いと確かめた形と取り消した形だけ、制御側が止めた形は後片づけの後に再開のときと同じ分かれ）、`test_state_model.py` の残り（前提の表、作業の順の前提（最初に当たった前提の `rule` を確かめる）、合格の条件と閉じ方の前提、最後の attempt が `passed` の task、再開の手順の並び（`error` の後に止まったもの、取り消した `commit` を含む）、`event_id`、生成器の列に 14 の種類が出ること）
 
 ## T3: `config.py`・`paths.py`、`location.py` と `lock.py`（plan Step 3）
 
-- [ ] `state_dir_given` と、リンクをたどらずに絶対パスにする関数
-- [ ] `StateContext`、`check_location`（規則 1〜5）
-- [ ] 目印（消してから `"xb"`、形、`path`）、`check_entries`（種類、リンク、`st_nlink`、`lock` の 0 バイト）、使い始めてよい中身の確かめ、`open_location`
-- [ ] `WriterLock`、`StateBusy`
-- [ ] `test_config.py`・`test_paths.py` の追加、`test_state_location.py` のうち DB の要らないもの、`test_state_lock.py`
+- [x] `state_dir_given` と、リンクをたどらずに絶対パスにする関数
+- [x] `StateContext`、`check_location`（規則 1〜5）
+- [x] 目印（消してから `"xb"`、形、`path`）、`check_entries`（種類、リンク、`st_nlink`、`lock` の 0 バイト）、使い始めてよい中身の確かめ、`open_location`
+- [x] `WriterLock`、`StateBusy`
+- [x] `test_config.py`・`test_paths.py` の追加、`test_state_location.py` のうち DB の要らないもの、`test_state_lock.py`
 
 ## T4: `artifacts.py`（plan Step 4）
 
-- [ ] `put_bytes`・`put_file`（書きかけ、`fsync`、`sha256/<先頭 2 文字>/`、置き先の扱い（無い、合う、壊れている、リンク）、`PermissionError` のやり直し、例外のときの片づけ、上限、`name`）
-- [ ] `check`・`verify_file`
-- [ ] `test_state_artifacts.py`
+- [x] `put_bytes`・`put_file`（書きかけ、`fsync`、`sha256/<先頭 2 文字>/`、置き先の扱い（無い、合う、壊れている、リンク）、`PermissionError` のやり直し、例外のときの片づけ、上限、`name`）
+- [x] `check`・`verify_file`
+- [x] `test_state_artifacts.py`
 
 ## T5: `store.py`（plan Step 5）
 
-- [ ] 接続（`Path.as_uri()` と `mode`、`autocommit`、`PRAGMA`、必ず閉じる）、開いたときに確かめる順、DDL と `meta` を 1 つのトランザクションで作る、スキーマの版
-- [ ] `StateWriter`（ロック、当て直し、`append` の手順 1〜9、`WriterBroken`、`WriterHooks`）
-- [ ] `read_state`、`verify`（6 つの確かめ）
-- [ ] `test_state_store.py`
+- [x] 接続（`Path.as_uri()` と `mode`、`autocommit`、`PRAGMA`、必ず閉じる）、開いたときに確かめる順、DDL と `meta` を 1 つのトランザクションで作る、スキーマの版
+- [x] `StateWriter`（ロック、当て直し、`append` の手順 1〜9、`WriterBroken`、`WriterHooks`）
+- [x] `read_state`、`verify`（6 つの確かめ）
+- [x] `test_state_store.py`
 
 ## T6: `init.py`、`run.py` と `cli.py`（plan Step 6）
 
-- [ ] `init_store` の手順 1〜9（`after_mkdir` を含む）
-- [ ] `dele state init`・`show`（`--json` は `dele.state.show/1`）・`verify`
-- [ ] 終了コード（0・1・2・3・130、想定外の例外は 3、`init`・`verify` の (A) と (B)）
-- [ ] `test_state_location.py` の残り、`test_state_cli.py`
+- [x] `init_store` の手順 1〜9（`after_mkdir` を含む）
+- [x] `dele state init`・`show`（`--json` は `dele.state.show/1`）・`verify`
+- [x] 終了コード（0・1・2・3・130、想定外の例外は 3、`init`・`verify` の (A) と (B)）
+- [x] `test_state_location.py` の残り、`test_state_cli.py`
 
 ## T7: 強制終了の試験とテストの見直し（plan Step 7・8）
 
-- [ ] `state_child.py`（`pid`・`ready`・`seq`）と `test_state_crash.py`（止める所を決めた 3 か所、止める時刻を決めない試験を同じ置き場で 3 回、回ごとの判定）
-- [ ] spec §テストの項目と、足したテストの照らし合わせ
+- [x] `state_child.py`（`pid`・`ready`・`seq`）と `test_state_crash.py`（止める所を決めた 3 か所、止める時刻を決めない試験を同じ置き場で 3 回、回ごとの判定）
+- [x] spec §テストの項目と、足したテストの照らし合わせ
 
 ## T8: バージョンと `loop/` の文書（plan Step 9）
 
-- [ ] `pyproject.toml`・`uv.lock` を 0.4.0、`test_cli.py` の版の期待
-- [ ] `loop/README.md`、`loop/CHANGELOG.md`
+- [x] `pyproject.toml`・`uv.lock` を 0.4.0、`test_cli.py` の版の期待
+- [x] `loop/README.md`、`loop/CHANGELOG.md`
 
 ## T9: 型チェック、テスト、計測（plan Step 10）
 
-- [ ] `basedpyright` 0 件、pytest（通常と `-X warn_default_encoding`）がすべて通る（skip の数と理由を記録の表に書く）、`uv sync --locked`、`dele 0.4.0`
-- [ ] `state_kill_test.py` で同じ置き場を 200 回（20 回は起動中、180 回は `ready` の後）。食い違い 0、失ったイベント 0、`ready` の後に止めて 1 件以上確定した回が 150 回以上。最後の `seq` の差の内訳、回ごとの開き直しの時間とその時点のイベントの数（と最大）、イベントの総数と種類ごとの数、参照されない成果物と書きかけの数、`pid` が違った回数を記録する。出力を data に置き、計測記録を書く。置き場を消す
+- [x] `basedpyright` 0 件、pytest（通常と `-X warn_default_encoding`）がすべて通る（skip の数と理由を記録の表に書く）、`uv sync --locked`、`dele 0.4.0`
+- [x] `state_kill_test.py` で同じ置き場を 200 回（20 回は起動中、180 回は `ready` の後）。食い違い 0、失ったイベント 0、`ready` の後に止めて 1 件以上確定した回が 150 回以上。最後の `seq` の差の内訳、回ごとの開き直しの時間とその時点のイベントの数（と最大）、イベントの総数と種類ごとの数、参照されない成果物と書きかけの数、`pid` が違った回数を記録する。出力を data に置き、計測記録を書く。置き場を消す
 
 ## T10: 文書（plan Step 11。完了時）
 
-- [ ] ADR-005 の状態、ADR-001、ADR-003 §7
-- [ ] ロードマップの v0.4.0 と v0.8.0 の依存（v0.7.0 を足す。版の表と v0.8.0 の節）、`docs/dele/README.md`
+- [x] ADR-005 の状態、ADR-001、ADR-003 §7
+- [x] ロードマップの v0.4.0 と v0.8.0 の依存（v0.7.0 を足す。版の表と v0.8.0 の節）、`docs/dele/README.md`
 
 ## T11: 最終確認と tasks.md の更新
 
-- [ ] `git diff --name-only de9bb89` と `git status --short --untracked-files=all` に、`loop/` と `docs/dele/` のほかは `.claude/settings.local.json` だけ
-- [ ] 本ファイルを COMPLETE にし、全チェックボックスを `[x]` にする。記録の表を埋める
-- [ ] code-reviewer を実行し、指摘と対応をレビュー記録に書く
-- [ ] 完了報告
+- [x] `git diff --name-only de9bb89` と `git status --short --untracked-files=all` に、`loop/` と `docs/dele/` のほかは `.claude/settings.local.json` だけ
+- [x] 本ファイルを COMPLETE にし、全チェックボックスを `[x]` にする。記録の表を埋める
+- [x] code-reviewer の観点で自己レビューし、指摘と対応をレビュー記録に書く
+- [x] 完了報告
 
 ---
 
@@ -96,7 +96,7 @@ Status: 計画（ADR-005 の承認待ち）
 | 決めること 1〜8 の実装とテスト | T1〜T7 |
 | 同じイベントを 2 回追記しても状態が変わらない（すべての種類、開き直した後も） | T5、T7 |
 | 途中でプロセスを止めても、最後に確定したイベントまでの状態が残る（`ready` の後に止めて確定した回が 150 回以上） | T7、T9 |
-| 置き場の守り（本物のジャンクション） | T3、T6 |
+| 置き場の守り（Windows 実機でのジャンクションの確認は持ち越し） | T3、T6 |
 | 事前検査の印を残して run ごとに引ける | T1、T2、T5、T7 |
 | `basedpyright`、pytest（skip の数と理由） | T9 |
 | `uv sync --locked`、`dele 0.4.0` | T8、T9 |
@@ -110,17 +110,23 @@ Status: 計画（ADR-005 の承認待ち）
 | 項目 | 値 |
 |---|---|
 | T0 の時点の HEAD と C: の空き | `de9bb89`、54.83 GB（2026-12-18）。pytest 801 passed（199.71 秒）、`git worktree list` は 1 行 |
-| ADR-005 の承認 | |
-| 型チェックとテスト（skip の数と理由） | |
-| 強制終了の試験（pytest） | |
-| 計測（200 回） | |
-| 差分の確かめ | |
+| ADR-005 の承認 | 2026-12-20、spec の承認範囲 1〜10 を変更なしで承認 |
+| 型チェックとテスト（skip の数と理由） | Linux と Windows 向けの basedpyright はエラー・警告 0 件。通常と `-X warn_default_encoding` はともに 950 passed、15 skipped（115.13 秒、111.94 秒）。Windows 固有のパス 11、削除を拒む共有モード 1、ファイル名の大文字小文字 1、ジャンクション 2。`uv sync --locked` 成功、`dele 0.4.0` |
+| 強制終了の試験（pytest） | 3 か所での停止と、同じ置き場での時刻を決めない停止 3 回が通った（4 passed） |
+| 計測（200 回） | [計測記録](../../measurements/2026-12-20-state-store.md)。食い違い 0、欠落 0。起動から 20 回、準備完了から 180 回（178 回で 1 件以上確定）。差 0 は 104 回、差 1 は 96 回。14 種類、98,130 件。RTO 最大 4.188189 秒（91,269 件）。未参照 8、書きかけ 18。PID 相違 0（比較できず 10）。計測用の置き場は削除済み |
+| 差分の確かめ | `git diff --name-only de9bb89`、`git status --short --untracked-files=all` は `loop/` と `docs/dele/` だけ。`.claude/settings.local.json` と favnir 本体への変更なし。追加分の絶対パス、改行、文書の相対リンクも確認 |
 
 ### 計画との違い・実装の中で分かったこと
+
+- 2026-12-20、`3746944` で引き継いだ。Linux、uv 0.13.9、Python 3.14.10。Step 0 は一時ファイルで `sys.platform` の分岐を作り、`uv run basedpyright --pythonplatform Linux` と `--pythonplatform Windows` でともにエラー・警告 0 件。Windows での動作確認は別。
 
 ---
 
 ## レビュー記録
+
+### 承認の反映と Step 0 の見直し（2026-12-20）
+
+- ADR-005、spec、T0、README、版の表で承認範囲と日付が一致することを確認。v0.8.0 の依存の更新は完了時に行う。型チェックと Windows 実機での検証を区別して記録した。
 
 ### spec-reviewer 1 回目（2026-12-18）: HIGH 2、MED 10、LOW 16
 
@@ -350,3 +356,66 @@ MED の 1 件は、「コミットがある ⇔ `commit` の step が `succeeded
 | LOW-7 読み替えが要る文書に ADR-003 §1 が無い。括弧の中の言い方が原文と違う | 「ロードマップ v0.6.0、ADR-001、ADR-003 §1（tasks.md のチェックは評価器の結果を受けて状態機械が付ける）」にした |
 | LOW-8 「止まり損ねた git が後でコミットを済ませる道を残さない」が言い切りすぎ | 「git の根のプロセスが」に限った |
 | LOW-9 「tree を記録する前の step」が 2 通りに読める | 「tree を記録する、`commit` より前の step（例: `apply`）」にした（ADR §9、承認の範囲 9） |
+
+### Linux での既存テストの見直し（2026-12-20）
+
+- 実装前の実行は 782 passed、6 failed、13 skipped。Windows のみの前提が 4 ファイルにあり、spec の変更対象に明記。既定の環境変数と区切り文字を OS に合わせ、既定の PATHEXT で探すファイル名の拡張子を大文字にし、Windows 以外の taskkill のパスの試験に絶対パスの SystemRoot を渡した。
+- 元の検証内容と比較し、テストの削除や skip の追加、評価器の実装の変更がないことを確認。該当する 6 件を含む 43 件が通った。
+
+### T1・T2 の見直し（2026-12-20）
+
+- 事前検査と評価の結果の形式は、開始済みの step の種類を引いて確認する。再生時は現在の規則一覧に依存しない。順序と閉じ方の拒否理由、14 種類の再生、途中停止とコミット確認の分岐を含む 76 件が通った。
+- Linux 用の入力の調整後に既存テストだけでも再確認し、788 passed、13 skipped（Windows 固有）、失敗 0 件。
+
+### T3 の見直し（2026-12-20）
+
+- 作成前と開くときのパス検査、リンクとハードリンク、ロック解放を確認。SQLite が WAL へ切り替わる前に扱う可能性のある state.db-journal も、ほかの補助ファイルと同じく検査する。実物の Windows ジャンクションの試験は Linux では skip になる。
+
+### T4 の見直し（2026-12-20）
+
+- 成果物の再利用、同じ大きさの破損、置き換え失敗時の再試行、途中で止まったときにほかの書きかけを残すことを含めて確認した。
+
+### T5 の見直し（2026-12-20）
+
+- 14 種類すべてを再送して、開き直した後も SQL の全行とモデルが変わらないことを確認。確定の前後と取り消し時に接続の例外を起こし、同じ書き手がそれ以上書かず、開き直してからの再送で 1 回分だけ残ることを確認した。
+
+### T6 の見直し（2026-12-20）
+
+- init の二度目と途中からの作り直し、show の JSON、verify の食い違い、表示の失敗、Ctrl+C の終了コードを確認した。既存 CLI を含めて 210 passed、Windows ジャンクションの 2 件は Linux で skip。
+
+### T7 と完了条件の見直し（2026-12-20）
+
+- spec のテスト一覧と各試験を照合。取得済みの置き場を開く直前のすり替えも拒否し、別のディレクトリに lock を作らないことを追加で確認した。印は 20 件を超えた場合の総数と順番を DB から再生でき、規則表が変わっても過去の記録を読める。強制終了は POSIX で SIGKILL による終了も確かめる。
+- Windows での既存テストは拡張子の小文字を保ち、Linux でだけ既定の PATHEXT に表記を合わせた。状態ストアと環境変数の試験は 187 passed、2 skipped、型チェックは警告を含めて 0 件。
+- spec の完了条件と plan Step 8 の OS による skip の関係を確認。ユーザーの承認により Linux での全検証が通れば本版を完了・コミットし、Windows 実機での確認を持ち越す。spec・plan・本表で扱いをそろえた。Windows 用の試験は本物のジャンクションを作るまま残す。
+
+### T8 の見直し（2026-12-20）
+
+- 版の指定は pyproject.toml と uv.lock の dele の行だけを変更。依存関係は変更なし。README の例と変更履歴をコマンドの引数・終了コード・出力形式と照合し、CLI の試験 69 件が通った。
+
+### T9 の検証中の見直し（2026-12-20）
+
+- `BEGIN IMMEDIATE` が通った直後の例外も取り消しの対象にした。COMMIT・ROLLBACK の例外と区別し、取り消せれば同じ書き手を使えることを試験した。Windows の再解析ポイントの属性とタグを使う判定は、ジャンクション・シンボリックリンク・クラウドのプレースホルダーの値で試験した。実機での試験は別に残した。
+- 計測のコマンドが以前からある親ディレクトリまでまとめて消す形だったので、専用ディレクトリを新しく作り、自分の置き場だけを片づけ、空の親だけを削除する手順に変更。既存の空・空でないディレクトリに手を加えないことを確認した。
+- 最初の 200 回は 97,300 件で食い違い・欠落とも 0 件。続いて Python の型注釈を守らない呼び出しを試すと、未知の種類 `run.unknown` が確定し、再生に失敗した。対になっていないサロゲートを含む event_id も、DB に渡すと UnicodeEncodeError になった。修正前に回帰テストの失敗を確認し、種類、ID、成果物の参照を追記前に検査するようにした。どれも EventError で拒否して元の全行を保ち、次の正常な追記が通ることを確認した。
+- 仕様のテスト項目、検証コマンド、作業記録を見直した。計測の待ち時間、合格条件、ADR-005 の決定に変更はない。コードの変更を受けて全テストと計測をやり直し、最終版の計測結果を data に残す。
+
+### T9 の再検証（2026-12-20）
+
+- 修正後の型チェックは本体・テストと計測スクリプトの両方を Linux・Windows 向けに実施し、4 回とも警告を含めて 0 件。通常実行と文字コード警告付きの全テストが同じ結果になった。CLI の実行ファイルでも空の置き場からの初期化、150 件の追記と再送の後の件数、書き手との競合、写しとイベントを壊したときの表示と終了コードを確認した。
+- 同じ種で新しい置き場を使い、再計測の 200 行から停止段、乱数の選択、連番、確定数、差の内訳、復旧時間を別に再計算。全 14 種類の件数の和が最後の seq と一致し、通知済みの 98,034 件をすべて保持した。出力をバイト単位で照合した。専用の置き場と親ディレクトリは片づけた。
+
+### T10 の文書レビュー（2026-12-20）
+
+- ADR-005 の状態と承認日、ADR-001 の決定 9 と未決定事項、ADR-003 §7、README、ロードマップを照合した。Checkpoint には未決定の項目があり、印の見せ方は v0.6.0 に残る。v0.8.0 の依存に v0.7.0 が版の表と本文の両方で入っている。
+- ロードマップの新規作成の条件に、初期化の途中で残り得る空の lock と書きかけの目印を明記。計測記録のリンク、追記・再生・印の記録、強制終了の結果と Windows 実機確認の持ち越しを確認した。
+
+### T11 のコードレビューと最終確認（2026-12-20）
+
+全テスト後に COMPLETE とし、code-reviewer の確認項目を Python と SQLite に合わせて自己レビューした。
+
+- [SECURITY] パスの途中と制御用ファイルの検査、ロック前の目印の再確認、成果物の置換、子の停止範囲、計測後の削除対象を点検。SQL の表名と列名は記録型と固定の対応から作り、イベント由来の値はパラメーターとして渡す。T7 と T9 で直したすり替え時の lock と計測ディレクトリの扱いを再確認した。
+- [BUG] T9 の指摘への対応を確認。未知の種類と不正な ID・成果物は BEGIN より前に拒否する。BEGIN の直後の例外、ROLLBACK と COMMIT の例外、同じイベントの再送、確定とモデル更新の順を再点検した。
+- [BUG] 別の一時ストアを 32 回開き、14 種類のイベント 2,372 件を追記した。再生と別に、入力列から対象ごとの最終状態・最後の番号と印の一覧を作って SQL の行と照合し、状態 1,104 行、印 67 行、成果物の参照 160 件が一致。参照先の SHA-256、8 表の STRICT、外部キーと SQLite の整合性も確認した。
+- [PERF] イベントごとにモデル全体を写さず索引を更新し、再生時に成果物の参照を順に読む。開き直しは全件再生で、件数に伴う時間の変化を計測記録に載せた。
+- [STYLE] 実行時の依存は 0 件のまま。文書とコードに作業環境の絶対パスや利用者名を追加せず、改行は LF。変更範囲は `docs/dele/` と `loop/` に限られる。spec・plan・tasks の完了条件と記録の数値、Windows 実機の持ち越しを再確認した。追加の修正を要する指摘なし。

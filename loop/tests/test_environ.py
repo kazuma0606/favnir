@@ -67,16 +67,18 @@ def test_find_executable_uses_pathext_on_windows(tmp_path: Path) -> None:
 def test_find_executable_skips_relative_and_empty_entries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # カレントディレクトリからの相対パス（. など）の項目に置いたものは使わない
     monkeypatch.chdir(tmp_path)
-    make_exe(tmp_path, "cargo.exe")
-    make_exe(tmp_path / "rel", "cargo.exe")
-    later = make_exe(tmp_path / "abs", "cargo.exe")
+    # Linux では .exe と .EXE は別のファイルなので、既定の PATHEXT に合わせる。
+    name = "cargo.exe" if os.name == "nt" else "cargo.EXE"
+    make_exe(tmp_path, name)
+    make_exe(tmp_path / "rel", name)
+    later = make_exe(tmp_path / "abs", name)
     path = os.pathsep.join(["", ".", "rel", str(tmp_path / "abs")])
 
     assert find_executable("cargo", {"PATH": path}, platform="win32") == later
 
 
 def test_find_executable_reads_path_case_insensitively_on_windows(tmp_path: Path) -> None:
-    expected = make_exe(tmp_path / "bin", "git.exe")
+    expected = make_exe(tmp_path / "bin", "git.exe" if os.name == "nt" else "git.EXE")
 
     assert find_executable("git", {"Path": str(tmp_path / "bin")}, platform="win32") == expected
 

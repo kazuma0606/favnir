@@ -73,3 +73,19 @@ def test_is_within_is_one_directional(tmp_path: Path) -> None:
     assert is_within(tmp_path / "a", tmp_path / "a")
     assert not is_within(tmp_path / "a", inner)
     assert not is_within(tmp_path / "a-b", tmp_path / "a")
+
+
+def test_absolute_path_arg_preserves_link_and_parent(tmp_path: Path) -> None:
+    from dele.paths import absolute_path_arg, resolve_path_arg
+
+    target = tmp_path / "target" / "child"
+    target.mkdir(parents=True)
+    link = tmp_path / "link"
+    try:
+        link.symlink_to(target, target_is_directory=True)
+    except OSError:
+        pytest.skip("シンボリックリンクを作成できない")
+    raw = "link/../state"
+    given = absolute_path_arg(raw, base=tmp_path, home=Path.home, what="test")
+    assert given == link / ".." / "state"
+    assert resolve_path_arg(raw, base=tmp_path, home=Path.home, what="test") == given.resolve()

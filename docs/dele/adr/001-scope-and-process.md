@@ -2,7 +2,7 @@
 
 - **状態**: 提案（草案）。ただし「確定」と書いた項目はユーザー決定済み（2026-12-09、2026-12-10）
 - **起票日**: 2026-12-09
-- **関連**: [構想書](../../loop_engineering_design.md) §12・§14、[ADR-002](002-model-gateway-local-first.md)、[ADR-003](003-evaluator-trust-boundary.md)、[ADR-004](004-disk-and-resource-budget.md)
+- **関連**: [構想書](../../loop_engineering_design.md) §12・§14、[ADR-002](002-model-gateway-local-first.md)、[ADR-003](003-evaluator-trust-boundary.md)、[ADR-004](004-disk-and-resource-budget.md)、[ADR-005](005-state-store.md)
 
 ---
 
@@ -48,7 +48,8 @@ DELE v0.1.0 の spec（[docs/dele/versions/v0.1.0/spec.md](../versions/v0.1.0/sp
    `--state-dir` > `DELE_STATE_DIR` > 設定ファイル > 既定値の順に強い。**状態の置き場とリポジトリはどちらの向きにも重ねない**
    （リポジトリの中だと Worker が状態を壊せる。リポジトリを含む場所だと、状態の置き場の掃除にリポジトリが巻き込まれる）。
    重なりは正規化したパスと、実在する部分の同じ実体かどうかの両方で調べる。Windows では UNC とデバイスの形のパスを使わない。
-   重なりの確認だけでは掃除の安全は保てないので、状態の置き場を作る・掃除する前の対策を v0.4.0 で入れる。
+   v0.4.0 で [ADR-005 §1](005-state-store.md) に沿って、置き場を作る前後と開くときに、パスの途中のリンク、目印、制御用ファイルのハードリンクなどを検査するようにした。
+   掃除で消すのは dele 自身が作ったものに限る。参照されていない成果物の一括削除は後の版で扱う。
 
 ### 提案
 
@@ -149,8 +150,8 @@ Worker が状態を壊せてしまうため。
 ## 未決定事項
 
 - 既存の Durable Execution 製品（Temporal、DBOS など）を使うか。PoC の自作版と比較してから決める。構想書 §14.3。
-- 状態機械、Checkpoint のスキーマ、イベントのスキーマ、永続化の順序、冪等性、lease / fencing。
-  構想書 §14.4。別の ADR で扱う。
+- 構想書 §14.4 のうち、状態機械、イベントのスキーマ、永続化の順序、冪等性は [ADR-005](005-state-store.md) で決めた。
+  Checkpoint は Recovery と Validated の記録先を同 §9 で決めた。作業ツリーのスナップショット、予算の項目、Best は未決定。lease / fencing は Worker を並べる段階で扱う。
 - `exp/dele` を master にいつ、どう戻すか（マージかリベースか）。
 
 ## 影響

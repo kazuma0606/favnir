@@ -3,7 +3,7 @@
 終了コード:
 
 - 0 = 成功（``eval`` では判定が ``pass``、``precheck`` では ``pass``）
-- 1 = ``eval`` の判定が ``fail``、``precheck`` の判定が ``reject``（却下）
+- 1 = ``eval`` の判定が ``fail``、``precheck`` の判定が ``reject``（却下）、``state verify`` で食い違い
 - 2 = 使い方の誤り（argparse の既定の出力）、または設定・引数の誤り（``dele: エラー: <理由>``）
 - 3 = ``eval`` の判定が ``error``（評価器が判断できない）、``precheck`` が判定できない（git の失敗、作業ツリーを読めないなど）、
   または想定外の例外（result.json は書かない）
@@ -17,6 +17,7 @@ import argparse
 import json
 import os
 import platform
+import sqlite3
 import sys
 import traceback
 from collections.abc import Sequence
@@ -52,6 +53,13 @@ from dele.precheck.run import (
     run_precheck,
 )
 from dele.precheck.run import exit_code_of as precheck_exit_code_of
+from dele.state.init import InitResult
+from dele.state.location import default_state_context
+from dele.state.lock import StateBusy
+from dele.state.machine import StateCorrupt
+from dele.state.model import printable
+from dele.state.run import format_init, format_verify, state_init, state_show, state_verify
+from dele.state.store import VerifyReport, WriterBroken
 from dele.textio import ensure_utf8_stdio
 
 _NONE_TEXT = "(なし)"
@@ -65,6 +73,7 @@ EXIT_ERROR = 3
 class _Parsers:
     root: argparse.ArgumentParser
     config: argparse.ArgumentParser
+    state: argparse.ArgumentParser
 
 
 def _non_negative_int(text: str) -> int:
@@ -156,7 +165,13 @@ def _build_parsers() -> _Parsers:
     precheck_parser.add_argument("--candidate", required=True, metavar="PATH", help="検査する作業ツリー（git worktree add で作ったもの）")
     precheck_parser.add_argument("--base", required=True, metavar="REV", help="基準のコミット（候補を作ったコミット）")
     precheck_parser.add_argument("--json", action="store_true", help="要約の代わりに結果の JSON（dele.precheck/2）を出力する")
-    return _Parsers(root=root, config=config)
+    state = commands.add_parser("state", help="状態の置き場を作成・表示・検証する", color=False)
+    state_commands = state.add_subparsers(dest="state_command", title="サブコマンド")
+    state_commands.add_parser("init", help="状態の置き場を初期化する（既存の記録は保持）", color=False)
+    state_show_parser = state_commands.add_parser("show", help="記録した状態の要約を表示する", color=False)
+    state_show_parser.add_argument("--json", action="store_true", help="JSON（dele.state.show/1）で表示する")
+    state_commands.add_parser("verify", help="イベントを再生し、表と成果物の整合性を確かめる", color=False)
+    return _Parsers(root=root, config=config, state=state)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -192,6 +207,11 @@ def main(
             config_path: str | None = args.config
             as_json: bool = args.json
             return _config_show(state_dir=state_dir, config_path=config_path, as_json=as_json)
+    if command == "state":
+        if args.state_command is None:
+            parsers.state.print_help()
+            return 0
+        return _state(args.state_command, state_dir=args.state_dir, config_path=args.config, as_json=getattr(args, "json", False))
     if command == "eval":
         gates: list[str] | None = args.gate
         options = EvalOptions(
@@ -212,6 +232,55 @@ def main(
     # argparse が選択肢を検査するので、ここには来ない
     parsers.root.print_help(file=sys.stderr)
     return 2
+
+
+def _state(command: str, *, state_dir: str | None, config_path: str | None, as_json: bool) -> int:
+    result: InitResult | VerifyReport | str
+    try:
+        config = load_config(state_dir=state_dir, config_path=config_path)
+        context = default_state_context()
+        if command == "init":
+            result = state_init(config, context)
+        elif command == "verify":
+            result = state_verify(config, context)
+        else:
+            result = state_show(config, context, as_json=as_json)
+    except ConfigError as error:
+        _warn(f"dele: エラー: {printable(str(error))}")
+        return 2
+    except KeyboardInterrupt:
+        _warn("dele: 中断しました")
+        return EXIT_INTERRUPTED
+    except StateCorrupt as error:
+        _warn(f"dele: エラー: {printable(str(error))}。dele state verify で確かめてください。新しい dele で書かれた記録かもしれません")
+        return EXIT_ERROR
+    except (StateBusy, WriterBroken, OSError, sqlite3.Error) as error:
+        _warn(f"dele: エラー: {printable(str(error))}")
+        return EXIT_ERROR
+    except Exception as error:
+        _warn(f"dele: 状態ストアの想定外の例外です: {type(error).__name__}: {printable(str(error))}")
+        return EXIT_ERROR
+
+    # init と verify は処理が済んだ時点の判定を保つ。show は表示までが仕事。
+    code = 1 if isinstance(result, VerifyReport) and not result.ok else 0
+    try:
+        if isinstance(result, InitResult):
+            text = format_init(result)
+        elif isinstance(result, VerifyReport):
+            text = format_verify(result)
+        else:
+            text = result
+        print(text)
+        sys.stdout.flush()
+    except KeyboardInterrupt:
+        _warn("dele: 中断しました")
+        return EXIT_INTERRUPTED
+    except Exception as error:
+        _discard(sys.stdout)
+        _warn(f"dele: 状態を表示できません: {printable(str(error))}")
+        if command == "show":
+            return EXIT_ERROR
+    return code
 
 
 def _config_show(*, state_dir: str | None, config_path: str | None, as_json: bool) -> int:

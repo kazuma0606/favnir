@@ -6,9 +6,9 @@ FAVNIR を改善対象にした、自律型ソフトウェア改善ループの�
 このディレクトリには、構想書から先の設計判断（ADR）と計測記録を置く。
 Favnir 言語そのものの ADR は [docs/adr/](../adr/) にあり、番号は別。
 
-## 現在地（2026-12-18）
+## 現在地（2026-12-20）
 
-- ブランチ: `exp/dele`（master から分岐。push はしていない）
+- ブランチ: `exp/dele`（master から分岐。2026-12-20 に計画まで push 済み）
 - ベースラインのコミット: `9f319ac`（favnir v110.0.1。2026-12-11 に `599f477`（v110.0.0）から取り直した。テスト名の集合は同じ）
 - 推論: ローカル LLM（Ollama 0.40.21、`127.0.0.1:11435`）で検証を始める
 - ループ基盤: `loop/`（Python 3.14、uv で管理、実行時の依存 0 件）。DELE v0.1.0 で骨組みを作成（`uv run --directory loop dele --help`）
@@ -28,7 +28,9 @@ Favnir 言語そのものの ADR は [docs/adr/](../adr/) にあり、番号は�
 - DELE v0.3.1（事前検査の「人の判断ゲートへ」を、自動の通過（印）と却下に分ける）: 完了（2026-12-18。2026-12-17 のユーザーの判断による）。
   [spec / plan / tasks](versions/v0.3.1/tasks.md)、[計測記録 §9](measurements/2026-12-16-precheck.md)（実物の対照 28 件、C1〜C3 の変更での事前検査）。
   判定は `pass`・`reject` だけ（終了コード 4 は無い）。人が見るのは、規定回数を超えた不合格、版ごとの設計判断、マージの時の印のまとめだけ（ADR-003 §7）
-- DELE v0.4.0（状態ストア）: 計画中（2026-12-18〜）。[spec / plan / tasks](versions/v0.4.0/spec.md)、[ADR-005](adr/005-state-store.md) の草案を起票し、実装の前に人の承認を求める
+- DELE v0.4.0（状態ストア、`dele state`）: 完了（2026-12-20）。[spec](versions/v0.4.0/spec.md)・[plan](versions/v0.4.0/plan.md)・[tasks](versions/v0.4.0/tasks.md)。
+  [ADR-005](adr/005-state-store.md) に沿って実装し、[強制終了 200 回](measurements/2026-12-20-state-store.md)で確定通知を受けたイベントの欠落は 0 件。Windows 実機でのジャンクションの確認は持ち越し
+- 次は DELE v0.5.0（Worker の差し替え口、偽の Worker、作業ツリーへのパッチの適用）
 
 ## ロードマップ（2026-12-10 承認、概要レベル）
 
@@ -69,7 +71,7 @@ DELE の各バージョンの spec / plan / tasks は `docs/dele/versions/vX.Y.Z
 | [002](adr/002-model-gateway-local-first.md) | 推論は差し替え可能な部品にし、ローカル LLM から始める | 提案（一部確定） |
 | [003](adr/003-evaluator-trust-boundary.md) | 完了の判断は決定的な評価器が持ち、AI の監査はその上に重ねる | 提案 |
 | [004](adr/004-disk-and-resource-budget.md) | ディスクと GPU を予算として扱い、ループの単位ごとに空きを確保する | 提案（一部確定） |
-| [005](adr/005-state-store.md) | 状態はイベントの追記で残し、成果物を先に保存してから DB のトランザクションで確定する | 提案（草案。承認待ち） |
+| [005](adr/005-state-store.md) | 状態はイベントの追記で残し、成果物を先に保存してから DB のトランザクションで確定する | 承認（2026-12-20） |
 
 予定（構想書 §14.4）: 状態機械、Checkpoint のスキーマ、イベントのスキーマ、永続化の順序、冪等性、lease / fencing、障害からの復旧。
 
@@ -81,3 +83,4 @@ DELE の各バージョンの spec / plan / tasks は `docs/dele/versions/vX.Y.Z
 | [2026-12-09](measurements/2026-12-09-baseline.md) | ベースライン（ビルド・テスト・必須ゲート G1〜G8、改善の候補） |
 | [2026-12-10〜16](measurements/2026-12-10-evaluator-baseline.md) | 評価器（DELE v0.2.0）による基準コミットの評価。G4 の確認、不合格の原因、指標の基準値。v0.2.1 の評価し直し（§6） |
 | [2026-12-16〜18](measurements/2026-12-16-precheck.md) | 事前検査（DELE v0.3.0）の実物の対照、基準の一覧（無視されたテスト名、`.fav` のテスト名）と照合、新しい基準での評価、メモリの見張り、評価器の対照 C1〜C3。§9 は v0.3.1 の規則での実物の対照 28 件 |
+| [2026-12-20](measurements/2026-12-20-state-store.md) | 状態ストア（DELE v0.4.0）の強制終了 200 回、確定済みのイベントと開き直しにかかった時間 |

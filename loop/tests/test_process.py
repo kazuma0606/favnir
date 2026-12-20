@@ -201,7 +201,10 @@ def test_redactor_also_replaces_forward_slash_forms() -> None:
     assert redact("C:/Work/WT/fav and C:\\Work\\WT\\fav") == "<candidate>/fav and <candidate>\\fav"
 
 
-def test_taskkill_is_called_by_absolute_path() -> None:
+def test_taskkill_is_called_by_absolute_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    if sys.platform != "win32":
+        # POSIX ではドライブ文字から始まるパスは絶対パスにならない。
+        monkeypatch.setenv("SystemRoot", str(tmp_path))
     path = process.taskkill_path()
 
     assert path.is_absolute()

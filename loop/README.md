@@ -101,7 +101,7 @@ uv run --locked --project loop dele precheck --candidate "$W\wt" --base <コミ�
 
 ## 状態の置き場
 
-ループの実行時の状態（後のバージョンで置く SQLite、作業ツリー、成果物の一時置き場）はリポジトリの外に置く。上から順に強い。
+実行の記録と成果物はリポジトリの外に置く。次の順に設定が優先される。
 
 | 指定方法 | 例 |
 |---|---|
@@ -118,6 +118,35 @@ uv run --locked --project loop dele precheck --candidate "$W\wt" --base <コミ�
 - 末尾が空白か「.」の名前、制御文字
 
 設定ファイルは BOM なしの UTF-8 で保存する（上限 1 MiB）。
+
+### 状態ストア（`dele state`）
+
+`loop/` から、リポジトリの隣に専用のディレクトリを作る例。初回は親が存在し、置き場が未作成か空であることを確かめる。
+`--state-dir` は `state` の前に指定する。
+
+```bash
+uv run dele --state-dir ../../dele-state state init
+uv run dele --state-dir ../../dele-state state show
+uv run dele --state-dir ../../dele-state state show --json
+uv run dele --state-dir ../../dele-state state verify
+```
+
+- `init` は置き場を作る。中断したら同じ場所でやり直せる。初期化済みなら内容を保つ。ドライブのルート、ホーム・`LOCALAPPDATA`・`XDG_STATE_HOME`・`TEMP`・`TMP` そのものやそれらの祖先、途中にリンクやジャンクションを含むパスは使えない。目印に記録したパスが違うと開けないので、置き場を移動して使い回さない
+- `show` はイベントを順に再生し、実行とタスクの状態、試行回数、開いたままの step、印の件数を表示する。`--json` の形式は `dele.state.show/1`。出力に置き場のパスが含まれる
+- `verify` は SQLite の整合性、目印、イベントの再生、状態の写し、参照先の大きさと SHA-256 を照合する。参照されない成果物と書きかけは数だけ表示し、削除しない
+
+置き場の形式は `dele.state/1`。書き手は 1 つで、読み取りは書き手と並行して行える。
+
+| 項目 | 用途 |
+|---|---|
+| `.dele-state` | 形式、置き場の ID、作成日時、パスを記した目印 |
+| `lock` | 書き手の排他に使う空ファイル |
+| `state.db` | SQLite のイベント列と状態の写し。WAL の補助ファイルを伴うことがある |
+| `artifacts/sha256/<先頭 2 文字>/<SHA-256>` | イベントが参照する成果物。1 件 1 GiB まで |
+| `artifacts/tmp/` | 書きかけの成果物 |
+
+終了コードは成功が 0、`verify` で見つかった食い違いが 1、引数・設定・置き場の誤りが 2、ロックの競合や読み書きの失敗などが 3、Ctrl+C が 130。
+実行やタスクの登録は将来の制御ループが行う。詳細は [ADR-005](../docs/dele/adr/005-state-store.md) と [v0.4.0 の仕様](../docs/dele/versions/v0.4.0/spec.md) を参照。
 
 ## 開発
 

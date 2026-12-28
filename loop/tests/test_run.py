@@ -58,3 +58,26 @@ def test_interrupt_right_after_replacing_keeps_the_complete_result(tmp_path: Pat
 
     assert sorted(child.name for child in tmp_path.iterdir()) == [RESULT_FILE]
     assert json.loads((tmp_path / RESULT_FILE).read_text(encoding="utf-8"))["run_id"] == "r"
+
+
+def test_failed_sync_does_not_publish_result(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    previous = tmp_path / RESULT_FILE
+    previous.write_bytes(b"earlier")
+
+    def no_space(_fd: int) -> None:
+        raise OSError("同期失敗")
+
+    monkeypatch.setattr("os.fsync", no_space)
+    with pytest.raises(OSError, match="同期失敗"):
+        write_result(empty_result(), tmp_path)
+    assert previous.read_bytes() == b"earlier"
+    assert list(tmp_path.iterdir()) == [previous]
+
+
+def test_existing_partial_is_not_overwritten_or_removed(tmp_path: Path) -> None:
+    other = tmp_path / f"{RESULT_FILE}.tmp"
+    other.write_bytes(b"not ours")
+    with pytest.raises(FileExistsError):
+        write_result(empty_result(), tmp_path)
+    assert other.read_bytes() == b"not ours"
+    assert not (tmp_path / RESULT_FILE).exists()

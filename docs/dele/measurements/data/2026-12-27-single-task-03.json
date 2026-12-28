@@ -1,0 +1,62 @@
+{
+  "dele": "0.6.0",
+  "platform": "Linux",
+  "python": "3.14.10",
+  "base_commit": "9f319ac677a9ea53a168f9972d7a78571986d230",
+  "evaluator_commit": "ed94c858b8cfbdc864c862b96a4a45af3f569a53",
+  "apply_tree": "b9614e6b5e2a6901590131a262cd08d26b93978f",
+  "verdict": "pass",
+  "outcome": "passed",
+  "candidate_commit": "90f69fa0f8977b88d8d07d9eac6f3f7758fab198",
+  "patch_sha256": "2819645a350fcfe00628e8de298a106ce141d032cd9c899bd1a0cbe916a2d82d",
+  "steps": [
+    "worktree",
+    "worker",
+    "apply",
+    "precheck",
+    "evaluate",
+    "commit",
+    "cleanup",
+    "report"
+  ],
+  "artifacts": 32,
+  "notes": 0,
+  "gates": {
+    "G1": "pass",
+    "G2": "pass",
+    "G3": "pass",
+    "G4": "known_failure",
+    "G5": "pass",
+    "G6": "pass",
+    "G7": "pass",
+    "G8": "pass"
+  },
+  "gate_seconds": {
+    "G1": 558.1,
+    "G2": 94.3,
+    "G3": 789.7,
+    "G4": 0,
+    "G5": 54.2,
+    "G6": 2.7,
+    "G7": 41.9,
+    "G8": 0
+  },
+  "tests": {
+    "listed": 4643,
+    "passed": 5242,
+    "failed": 0,
+    "ignored": 95,
+    "missing": 0,
+    "added": 0,
+    "newly_ignored": 0
+  },
+  "crates_before": 645,
+  "crates_after": 619,
+  "rebuild_median_seconds": 6.6,
+  "metrics": {
+    "test_seconds": 650.1,
+    "target_bytes": 6439489389,
+    "wasm_target_bytes": 167735561,
+    "fav_exe_bytes": 237841504
+  }
+}

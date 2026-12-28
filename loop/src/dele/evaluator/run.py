@@ -12,6 +12,7 @@
 import contextlib
 import dataclasses
 import json
+import math
 import os
 import platform as platform_module
 import secrets
@@ -103,8 +104,8 @@ def prepare(options: EvalOptions, context: EvalContext) -> EvalRequest:
     """指示を検証し、``--out`` と ``--target-dir`` を作る。誤りは :class:`ConfigError`。"""
     if options.clean_builds < 0 or options.rebuilds < 0:
         raise ConfigError("--clean-builds と --rebuilds は 0 以上にしてください")
-    if not options.timeout > 0:
-        raise ConfigError("--timeout は 0 より大きくしてください")
+    if not math.isfinite(options.timeout) or options.timeout <= 0:
+        raise ConfigError("--timeout は 0 より大きい有限の数にしてください")
     candidate_path = path_arg(options.candidate, what="--candidate", cwd=context.cwd, home=context.home)
     target = path_arg(options.target_dir, what="--target-dir", cwd=context.cwd, home=context.home)
     out = path_arg(options.out, what="--out", cwd=context.cwd, home=context.home)
@@ -478,8 +479,13 @@ def write_result(result: EvalResult, out_dir: Path) -> Path:
     path = out_dir / RESULT_FILE
     partial = out_dir / (RESULT_FILE + _PARTIAL_SUFFIX)
     text = json.dumps(result.to_json(), ensure_ascii=False, indent=2) + "\n"
+    # 他の書き手のファイルや候補が用意したリンクは開かず、消さない。
+    stream = partial.open("x", encoding="utf-8", newline="\n")
     try:
-        partial.write_text(text, encoding="utf-8", newline="\n")
+        with stream:
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
         os.replace(partial, path)
     except BaseException:
         # 置き換えの直後に中断されると一時ファイルは既に無い。後片付けの誤りで元の例外を隠さない

@@ -119,6 +119,8 @@ def main() -> int:
             deps.mkdir(parents=True, exist_ok=True)
             (deps / TEST_BINARY).write_bytes(b"\0" * behavior.get("binary_bytes", 500))
     if tool == "cargo" and key == "build":
+        if behavior.get("compiled", True):
+            print("   Compiling fav v110.0.1", file=sys.stderr)
         target = os.environ.get("CARGO_TARGET_DIR")
         if target and behavior.get("exit", 0) == 0:
             debug = Path(target) / "debug"

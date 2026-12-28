@@ -15,7 +15,7 @@ from dele.precheck.tree import BaseEntry, RepoGit, base_tree, walk_worktree
 from dele.state.location import MARKER, StateLocation, check_directory, check_entries, check_file, read_marker
 
 
-def _repo(evaluator: Evaluator, location: StateLocation) -> RepoGit:
+def control_repo(evaluator: Evaluator, location: StateLocation) -> RepoGit:
     env, _ = filtered_env(os.environ)
     git = find_executable("git", env, platform=sys.platform)
     if git is None:
@@ -26,7 +26,7 @@ def _repo(evaluator: Evaluator, location: StateLocation) -> RepoGit:
     )
     # 目印は検査済みの通常ファイル。その下にフックは存在しない。
     argv = (
-        str(git), "-c", f"core.hooksPath={location.path / MARKER}", "-c", "core.fsmonitor=false",
+        str(git), "--no-replace-objects", "-c", f"core.hooksPath={location.path / MARKER}", "-c", "core.fsmonitor=false",
         "-c", "core.autocrlf=false", "-c", "core.eol=lf", "-c", "core.sparseCheckout=false",
         "-c", "core.protectNTFS=true", "-c", "core.protectHFS=true", "-c", "core.splitIndex=false",
         "-c", "submodule.recurse=false", "-c", "gc.auto=0",
@@ -108,6 +108,10 @@ class OwnedWorktree:
     root_stat: os.stat_result
     admin_stat: os.stat_result
 
+    def identity(self) -> str:
+        # Windows のファイル ID はイベントの整数の上限（符号付き 64 ビット）を超え得る。
+        return f"{self.root_stat.st_dev}:{self.root_stat.st_ino}/{self.admin_stat.st_dev}:{self.admin_stat.st_ino}"
+
     def check(self) -> None:
         _check_store(self.location, self.evaluator)
         root = self.candidate.root
@@ -135,7 +139,7 @@ class OwnedWorktree:
 def create_worktree(location: StateLocation, evaluator: Evaluator, base: str, step_id: str) -> OwnedWorktree:
     root = location.path / relative_path(step_id)
     _check_store(location, evaluator)
-    repo = _repo(evaluator, location)
+    repo = control_repo(evaluator, location)
     if not re.fullmatch("[0-9a-f]{40}", base) or repo.run("cat-file", "-t", base) != b"commit\n":
         raise ConfigError("基準にはコミットの ID を指定してください")
     checked_tree(repo, base)
@@ -158,3 +162,28 @@ def create_worktree(location: StateLocation, evaluator: Evaluator, base: str, st
     owned = OwnedWorktree(location, evaluator, repo, base, candidate, identity, _directory(candidate.git_dir))
     owned.check()
     return owned
+
+
+def recover_worktree(
+    location: StateLocation, evaluator: Evaluator, base: str, step_id: str, path: str, identity: str | None,
+) -> OwnedWorktree | None:
+    """既に掃除済みなら None。登録や所有を確定できないときは消さずに止める。"""
+    _check_store(location, evaluator)
+    if path != relative_path(step_id):
+        raise ConfigError("記録された作業ツリーの相対パスが一致しません")
+    repo = control_repo(evaluator, location)
+    root = location.path / path
+    admin = evaluator.common_dir / "worktrees" / root.name
+    has_root = check_directory(root.parent) and check_directory(root)
+    has_admin = check_directory(admin.parent) and check_directory(admin)
+    _check_registrations(repo, root, expected=int(has_root))
+    if not has_root and not has_admin:
+        return None
+    if not has_root or not has_admin or not identity:
+        raise ConfigError("作業ツリーの所有を確認できません")
+    candidate = _registration(root, evaluator, base)
+    tree = OwnedWorktree(location, evaluator, repo, base, candidate, _directory(root), _directory(admin))
+    if identity != tree.identity():
+        raise ConfigError("作業ツリーの所有が一致しません")
+    tree.check()
+    return tree

@@ -24,6 +24,51 @@ uv run dele config show     # 有効な設定と、それぞれの値の出ど�
 uv run --directory loop dele config show
 ```
 
+## 制御ループ（`dele run`・`dele resume`）
+
+[ADR-006](../docs/dele/adr/006-single-task-control.md) の一試行を実行する。現在の題材は favnir v110.1.0 の依存の削除。実行するのは偽の Worker と本物の評価器。
+`loop/` から、未コミットの変更がないチェックアウトで使う。`git show-ref --exists` に対応した Git と、下の評価器のツールが必要。
+Linux では `fav/.cargo/config.toml` の Windows 用の指定を `export CXXFLAGS=` で無効にしておく。
+基準のテストには `io_uring` を利用できるカーネルと実行権限が必要。起動時に `EPERM` となる環境では G3 が不合格になる。
+ホーム配下の Favnir と wasm-pack のキャッシュに書き込めることも確かめる。オフラインでは、`crates/favnir-wasm/Cargo.lock` と同じ版の `wasm-bindgen` CLI を PATH に用意する。
+
+```bash
+uv sync --locked
+uv run --locked dele --state-dir ../../dele-state state init
+uv run --locked dele --state-dir ../../dele-state run --scenario correct --json
+uv run --locked dele --state-dir ../../dele-state state verify
+```
+
+- `run` は基準 `9f319ac` と実行時の DELE の完全なコミット ID を固定する。対象のロードマップは基準から読む。
+  シナリオの既定値は `correct`。ほかの選択肢は `run --help` にある。事前検査の却下後は評価しない。
+- `run --eval-timeout SECONDS` で `eval --timeout` と同じ上限を指定できる。ビルドやテストなど、評価コマンドごとに既定 3,600 秒。
+  0 より大きい有限値を受け付け、評価前に試行に記録する。Worker の時間制限は変えない。`resume` は再評価しないため指定できない。
+- 評価ごとに空の target と一時領域を使い、再ビルドは 3 回測る。別途のクリーンビルド計測は行わない。
+  同じリポジトリのループ同士は評価を直列にする。単独の `dele eval` やほかの `cargo test` を重ねない。
+  実行前に十分な空きを確保する。評価の出力と target は `e/<step_id>/` に残る。容量の自動管理は今後の課題。
+- **G4 は未検証**。監視 5 件の再発は報告で強調する。免除はなく、同じ試行で評価し直さない。新たな不安定性は基準でも確認する。
+- `--json` は `run_id`、`state`、`attempt_id`、`outcome`、`reason`、`report`、`commit`、`ref` を返す。
+  `report` は Markdown 本文を格納した成果物のパス。拡張子はない。リンクは同じストアの成果物を指す。出力やログの公開前にパスや個人情報を確認する。
+- 合格した候補は `refs/dele/candidates/<run_id>` のみに保存する。`git show <ref>` で確認できる。
+  評価済みの変更に加わるのは制御側がチェックした v110.1.0 の `tasks.md` だけ。作業中のブランチとロードマップは変更しない。
+- 終了コードは合格が 0、不合格が 1、設定や前提の誤りが 2、環境の故障・中断した試行などが 3、Ctrl+C と試験用の `crash` が 130。
+
+正解パッチの試行については、`uv run --locked python ../docs/dele/measurements/scripts/verify_single_task.py --state-dir ../../dele-state <run_id>` で、実行時と同じチェックアウトから根拠を検証できる。ビルドは繰り返さない。
+既定では合格と採用を要求する。[実評価の記録](../docs/dele/measurements/2026-12-21-single-task.md)のように、不合格と保存されなかったことを調べる場合は、失敗したゲートごとに `--expect-failure G3` などを付ける。
+
+### 途中で止まった場合
+
+`dele --state-dir ../../dele-state state show` で実行 ID と開いた step を確認する。
+**以前の実行の子孫プロセスが残っていないことを確認した後**、同じ版・同じ評価器のコミット・同じ置き場を使う。
+
+```bash
+uv run --locked dele --state-dir ../../dele-state resume <run_id> --json
+uv run --locked dele --state-dir ../../dele-state state verify
+```
+
+再開は保存の成否を照合し、掃除と報告、状態の確定を続ける。再度の Worker 呼び出し、評価、コミットは行わない。閉じた実行には前回の結果を返す。
+参照先が意図と異なる、作業ツリーの所有を確認できないといった場合は停止する。DB や参照を上書きせず、[照合の手順](../docs/dele/adr/006-single-task-control.md) に従って現物を確認する。
+
 ## 評価器（`dele eval`）
 
 候補の作業ツリーを、必須ゲート G1〜G8（[ADR-003](../docs/dele/adr/003-evaluator-trust-boundary.md)）で評価する。
@@ -45,7 +90,7 @@ uv run --locked --project loop dele eval --candidate "$W\wt" --target-dir "$W\ta
 - `--gate G3` のように選べる（繰り返し可）。G5・G6 を選ぶと G1 も評価する
 - 指標の計測: `--clean-builds N`（使い捨ての target で N 回）、`--rebuilds N`（`fav/src/lint.rs` を触って N 回）
 - 終了コード: 0 = `pass`、1 = `fail`、2 = 引数・設定の誤り、3 = `error`（評価器が判断できない。評価器の想定外の例外もこれで、そのときは result.json を書かない）、130 = 中断。
-  result.json は一時ファイルから置き換えるので、完全なものがあるか、無いかのどちらか。書き終えた後に要約を表示できなくても、終了コードは判定どおり
+  result.json は一時ファイルを同期してから置き換えるので、完全なものがあるか、無いかのどちらか。書き終えた後に要約を表示できなくても、終了コードは判定どおり
 - `--target-dir` を使い回しても、G1 はビルドの前に前の評価の `fav.exe` を消す。G1 が合格したのに `fav.exe` が無ければ（`[[bin]]` の名前を変えた候補など）、G5・G6 は `fail`
 - 指標を測れないとき（評価器の例外を含む）は、その指標が `null` になり、理由が `metrics.errors` に入る。判定には影響しない
 - 基準（既知の失敗、許すエラーの件数、G8 の既知の変更、基準の一覧）は [src/dele/evaluator/baseline.toml](src/dele/evaluator/baseline.toml)。
@@ -95,7 +140,7 @@ uv run --locked --project loop dele precheck --candidate "$W\wt" --base <コミ�
   v0.3.0 の 4（人の判断ゲートへ）は v0.3.1 で無くした
 - 結果の JSON はスキーマ `dele.precheck/2`（`findings[].decision` が `reject` か `note`。判定に使った論理 CPU の数 `cpu_count`）
 - 結果は標準出力にだけ書く（ファイルは書かない）。パスは候補のルートからの相対パスだけ。`baseline.toml` は読まない
-- 通過は合格ではない（完了を判断するのは評価器だけ）。`dele eval` は事前検査を呼ばない（続けて実行するのは v0.6.0）
+- 通過は合格ではない（完了を判断するのは評価器だけ）。`dele eval` 単独では事前検査を呼ばない。`dele run` が事前検査と評価を続けて実行する
 - 所要時間は、変更の無い favnir の worktree で 1 秒前後。作ったばかりの worktree を初めて読むときは 15.9〜24 秒かかった（2026-12-16〜17。しばらく読まなかった worktree の初回も 17.33 秒かかった。2 回目からは 1 秒前後）
 - v0.3.0 で広げた規則のうち却下の拡張（P2、P4、P6、P7、T2）は 2026-12-17 に承認。ほかは 2026-12-17 のユーザーの判断（候補ごとに人へ回さない）で v0.3.1 の規則に置き換えた
 
@@ -145,9 +190,10 @@ uv run dele --state-dir ../../dele-state state verify
 | `artifacts/sha256/<先頭 2 文字>/<SHA-256>` | イベントが参照する成果物。1 件 1 GiB まで |
 | `artifacts/tmp/` | 書きかけの成果物 |
 | `w/<step_id>/` | 試行ごとに作る一時的な linked worktree |
+| `e/<step_id>/` | 評価ごとの `out`・`tmp`・`target` |
 
 終了コードは成功が 0、`verify` で見つかった食い違いが 1、引数・設定・置き場の誤りが 2、ロックの競合や読み書きの失敗などが 3、Ctrl+C が 130。
-実行やタスクの登録は将来の制御ループが行う。詳細は [ADR-005](../docs/dele/adr/005-state-store.md) と [v0.4.0 の仕様](../docs/dele/versions/v0.4.0/spec.md) を参照。
+実行やタスクの登録は `dele run` が行う。詳細は [ADR-005](../docs/dele/adr/005-state-store.md) と [v0.4.0 の仕様](../docs/dele/versions/v0.4.0/spec.md) を参照。
 
 ## Worker と候補の準備（Python）
 
@@ -178,7 +224,7 @@ with prepare_candidate(writer, attempt_id, FakeWorker("correct"), request, timeo
 
 - `writer` は開いている `StateWriter`、`attempt_id` はそのストアの試行の ID。作業ツリーはブロック内だけで使う。基準コミットとパッチから得た tree を記録し、後で評価が書いたファイルを取り込まない。
 - 入力、応答、元のパッチを成果物に残す。入力には資格情報を入れない。時間切れ、空の差分、適用できない差分は不合格の理由を返す。環境の故障は例外で知らせる。
-- 試行の取得と終了は呼び出し側が行う。中断時や作業ツリーを照合できないときは自動削除しない。再開時の照合は v0.6.0 で扱う。
+- 試行の取得と終了は呼び出し側が行う。中断時や作業ツリーを照合できないときは自動削除しない。`dele resume` は登録と識別情報の両方を照合する。
 - [9 シナリオと制限](../docs/dele/versions/v0.5.0/spec.md)・[実物での計測スクリプト](../docs/dele/measurements/scripts/worker_controls.py)。正解パッチの基準は favnir v110.0.1（`9f319ac`）。
 
 ## 開発

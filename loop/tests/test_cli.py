@@ -118,7 +118,7 @@ def test_version(isolated_env: dict[str, str], tmp_path: Path) -> None:
     result = run_dele(["--version"], env=isolated_env, cwd=tmp_path)
 
     assert result.returncode == 0
-    assert text(result.stdout).strip() == "dele 0.5.0"
+    assert text(result.stdout).strip() == "dele 0.6.0"
 
 
 def test_no_command_prints_help_without_reading_config(isolated_env: dict[str, str], tmp_path: Path) -> None:
@@ -191,7 +191,7 @@ def test_config_show_json(isolated_env: dict[str, str], tmp_path: Path) -> None:
     assert result.returncode == 0, text(result.stderr)
     fields = json.loads(text(result.stdout))
     assert set(fields) == {"version", "python", "state_dir", "state_dir_source", "config_file", "repo_root", "git_dirs"}
-    assert fields["version"] == "0.5.0"
+    assert fields["version"] == "0.6.0"
     assert fields["python"] == platform.python_version()
     assert Path(fields["state_dir"]) == state.resolve()
     assert fields["state_dir_source"] == "cli"
@@ -278,6 +278,7 @@ def test_eval_help(isolated_env: dict[str, str], tmp_path: Path) -> None:
         ["--candidate", "c", "--target-dir", "t", "--out", "o", "--clean-builds", "-1"],
         ["--candidate", "c", "--target-dir", "t", "--out", "o", "--rebuilds", "x"],
         ["--candidate", "c", "--target-dir", "t", "--out", "o", "--timeout", "0"],
+        ["--candidate", "c", "--target-dir", "t", "--out", "o", "--timeout", "1e309"],
     ],
 )
 def test_eval_usage_errors_exit_with_2(isolated_env: dict[str, str], tmp_path: Path, args: list[str]) -> None:
@@ -287,6 +288,19 @@ def test_eval_usage_errors_exit_with_2(isolated_env: dict[str, str], tmp_path: P
     assert "usage: dele eval " in text(result.stderr)
     assert not (tmp_path / "t").exists()
     assert not (tmp_path / "o").exists()
+
+
+@pytest.mark.parametrize("seconds", ["0", "-1", "nan", "inf", "1e309"])
+def test_run_rejects_invalid_eval_timeout(seconds: str) -> None:
+    with pytest.raises(SystemExit) as error:
+        main(["run", "--eval-timeout", seconds])
+    assert error.value.code == 2
+
+
+def test_resume_does_not_accept_eval_timeout() -> None:
+    with pytest.raises(SystemExit) as error:
+        main(["resume", "run-id", "--eval-timeout", "90"])
+    assert error.value.code == 2
 
 
 def test_eval_candidate_that_is_not_a_worktree_exits_with_2(isolated_env: dict[str, str], tmp_path: Path) -> None:
@@ -698,3 +712,23 @@ def test_eval_stderr_problems_keep_the_exit_codes(
 
     assert main(eval_args(eval_setup, "--gate", "G2"), eval_context=eval_setup.context()) == 130
     assert capsys.readouterr().out == ""  # 標準エラーが無くても、標準出力には書かない
+
+
+@pytest.mark.parametrize("value", ["", "a" * 63, "x" * 64, "a" * 65])
+def test_eval_rejects_invalid_receipt(
+    eval_setup: EvalSetup, monkeypatch: pytest.MonkeyPatch, value: str,
+) -> None:
+    monkeypatch.setattr(sys, "stdin", io.StringIO(value))
+    assert main(eval_args(eval_setup, "--receipt-stdin"), eval_context=eval_setup.context()) == 2
+    assert not (eval_setup.out / "result.json").exists()
+
+
+def test_eval_returns_receipt_in_result_only(
+    eval_setup: EvalSetup, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    value = "1f" * 32
+    monkeypatch.setattr(sys, "stdin", io.StringIO(value))
+    assert main(eval_args(eval_setup, "--gate", "G2", "--receipt-stdin"), eval_context=eval_setup.context()) == 0
+    assert json.loads((eval_setup.out / "result.json").read_bytes())["receipt"] == value
+    assert value not in capsys.readouterr().out
+    assert all(value.encode() not in log.read_bytes() for log in (eval_setup.out / "logs").iterdir())

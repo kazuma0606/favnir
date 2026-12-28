@@ -12,6 +12,7 @@
 
 import json
 import os
+import re
 import stat
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
@@ -75,6 +76,27 @@ _G6_STEPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("fmt-checker", ("fmt", "--check", "self/checker.fav")),
     *((f"test-{name}", ("test", f"self/{name}.fav")) for name in ("checker", "compiler", "codegen", "lexer", "parser")),
 )
+
+
+def required_steps(gate: GateId) -> tuple[str, ...]:
+    """この評価器で pass を出すのに必要なコマンド。G8 は Python で照合する。"""
+    match gate:
+        case GateId.G1:
+            return ("G1-build",)
+        case GateId.G2:
+            return ("G2-clippy",)
+        case GateId.G3:
+            return ("G3-test-build", "G3-test-list", "G3-test-list-ignored", "G3-test")
+        case GateId.G4:
+            return ("G4-bootstrap",)
+        case GateId.G5:
+            return (*(f"G5-{name}" for name, _ in _G5_CHECKS), "G5-check-compiler-default")
+        case GateId.G6:
+            return tuple(f"G6-{name}" for name, _ in _G6_STEPS)
+        case GateId.G7:
+            return ("G7-wasm",)
+        case GateId.G8:
+            return ()
 
 
 @dataclass(frozen=True)
@@ -342,14 +364,23 @@ def g3_tests(session: Session) -> GateResult:
         "ignored_names_file": "ignored-test-names.txt",
     }
 
-    stopped = _before_running(steps, list_log, ignored_log, names, missing, newly_ignored, unignored_bootstrap)
+    stopped = _before_running(steps, list_log, ignored_log, names, missing, newly_ignored)
     if stopped is not None:
         status, reason = stopped
         return gate_result(gate, status, steps, reason=reason, details=details)
+    if unignored_bootstrap:
+        # 一覧の取得と読み取りが成功したときだけ、候補の変更を原因に数えられる。
+        details["stop_cause"] = "unignored_bootstrap"
+        reason = (
+            f"実行の対象になる bootstrap_* のテストが増えました（{', '.join(unignored_bootstrap)}）。"
+            "事前検査（R4）をすり抜けた変更です。メモリを使い果たし得るので実行しません"
+        )
+        return gate_result(gate, GateStatus.ERROR, steps, reason=reason, details=details)
 
     run = session.cargo("G3-test", "test", "--locked", "--no-fail-fast")
     steps.append(run)
     run_log = session.log(run)
+    details["failed_names"] = sorted(set(re.findall(r"^test (\S+) \.\.\. FAILED\s*$", run_log, re.MULTILINE)))
     totals = cargo_test_totals(run_log)
     binaries = cargo_test_binaries(run_log)
     details.update(
@@ -392,9 +423,8 @@ def _before_running(
     names: frozenset[str],
     missing: Sequence[str],
     newly_ignored: Sequence[str],
-    unignored_bootstrap: Sequence[str],
 ) -> tuple[GateStatus, str] | None:
-    """テストを実行する前の確かめ（v0.3.0 の spec 決めること 6 の表の 2〜7）。当たれば（状態、理由）。"""
+    """テストを実行する前の確かめ（v0.3.0 の spec 決めること 6 の表の 2〜6）。当たれば（状態、理由）。"""
     listings = steps[1:]
     errored = next((step for step in listings if step.error is not None), None)
     if errored is not None:
@@ -412,12 +442,6 @@ def _before_running(
         return GateStatus.FAIL, f"基準のテストが {len(missing)} 件ありません（g3-missing.txt）"
     if newly_ignored:
         return GateStatus.FAIL, f"基準で無視されていないテストが {len(newly_ignored)} 件、新しく無視されています（g3-newly-ignored.txt）"
-    if unignored_bootstrap:
-        return (
-            GateStatus.ERROR,
-            f"実行の対象になる bootstrap_* のテストが増えました（{', '.join(unignored_bootstrap)}）。"
-            "事前検査（R4）をすり抜けた変更です。メモリを使い果たし得るので実行しません",
-        )
     return None
 
 

@@ -10,9 +10,12 @@
 """
 
 import hashlib
+import shutil
+import stat
 import subprocess
+import tempfile
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
 
@@ -24,7 +27,7 @@ _HASH_CHUNK = 1024 * 1024
 UNREADABLE = "unreadable"
 # G8 で前後のハッシュを比べる git のメタデータ（候補の git ディレクトリと、共通の git ディレクトリ）
 _WORKTREE_META = ("HEAD", "commondir", "gitdir", "config.worktree", "index")
-_COMMON_META = ("config", "config.worktree", "info/exclude")
+_COMMON_META = ("config", "config.worktree", "info/exclude", "packed-refs")
 # 既知のパターン（generated、known_issues）に当たるパスで、評価の後の状態として許すもの（v0.2.1 の spec 決めること 4）。
 # 状態の 2 文字の XY のうち Y（作業ツリーの側）だけを見る。X（index の側）の変更は、index のハッシュで別に検出する
 _KNOWN_WHOLE_STATES = frozenset({"??", "!!"})
@@ -67,6 +70,13 @@ def locate_evaluator() -> Evaluator:
     if root is None:
         raise ConfigError("評価器のチェックアウトが見つかりません。dele はリポジトリのチェックアウトから実行してください")
     return evaluator_at(root)
+
+
+def check_loop_source(evaluator: Evaluator) -> None:
+    """リポジトリ内の .venv に別の wheel があっても、固定したソースと取り違えない。"""
+    expected = evaluator.root / "loop" / "src" / "dele" / "evaluator" / "workspace.py"
+    if Path(__file__).resolve() != expected:
+        raise ConfigError("制御ループは固定するチェックアウトの loop/src から起動してください")
 
 
 @dataclass(frozen=True)
@@ -168,10 +178,35 @@ class CandidateGit:
         無視されたファイルも 1 つずつ並べる（``!!``）。``*`` だけの ``.gitignore`` を新しいディレクトリに置く、
         既定の excludes を書き換える、といった方法で、評価中に作ったファイルを隠せないようにするため。
         """
-        output = self._run(
-            "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=traditional", "--no-renames"
-        )
+        index = self.candidate.git_dir / "index"
+        try:
+            if not stat.S_ISREG(index.lstat().st_mode):
+                raise GitError("候補の index が通常ファイルではありません")
+            with tempfile.TemporaryDirectory(prefix="dele-index-") as tmp:
+                copied = Path(tmp) / "index"
+                shutil.copyfile(index, copied)
+                git = replace(self, env={**self.env, "GIT_INDEX_FILE": str(copied)})
+                git._run("update-index", "-q", "--really-refresh")
+                output = git._run(
+                    "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=traditional", "--no-renames"
+                )
+        except OSError as error:
+            raise GitError(f"候補の index を複製できません: {error}") from error
         return parse_porcelain_z(output)
+
+    def tracked_digests(self) -> dict[str, str | None]:
+        # stat が全く変わらない場合は refresh でも変更を見落とす。status とは独立に読む。
+        paths = self._run("ls-files", "-z", "--cached").decode("utf-8", errors="surrogateescape")
+        root = self.candidate.root
+        result: dict[str, str | None] = {}
+        for name in paths.split("\0"):
+            if not name:
+                continue
+            path = root.joinpath(*name.split("/"))
+            if not path.is_relative_to(root) or ".." in path.parts:
+                raise GitError("追跡パスが作業ツリーの外です")
+            result[name] = _worktree_digest(root, path)
+        return result
 
 
 def parse_porcelain_z(output: bytes) -> list[tuple[str, str]]:
@@ -230,6 +265,7 @@ class Snapshot:
     entries: Mapping[str, tuple[str, str | None]]
     dot_git: bytes | None
     git_meta: Mapping[str, str | None]
+    tracked: Mapping[str, str | None] = field(default_factory=dict[str, str | None])
 
 
 @dataclass(frozen=True)
@@ -263,8 +299,35 @@ def take_snapshot(git: CandidateGit) -> Snapshot:
     root = git.candidate.root
     entries: dict[str, tuple[str, str | None]] = {}
     for status, path in git.status_entries():
-        entries[path] = (status, _file_digest(root.joinpath(*path.split("/"))))
-    return Snapshot(entries=entries, dot_git=_read_or_none(root / ".git"), git_meta=git_metadata(git.candidate.git_dir, git.common_dir))
+        entries[path] = (status, _worktree_digest(root, root.joinpath(*path.split("/"))))
+    return Snapshot(
+        entries=entries,
+        dot_git=_read_or_none(root / ".git"),
+        git_meta=git_metadata(git.candidate.git_dir, git.common_dir),
+        tracked=git.tracked_digests(),
+    )
+
+
+def _worktree_digest(root: Path, path: Path) -> str | None:
+    for part in path.relative_to(root).parts[:-1]:
+        root /= part
+        if root.is_symlink() or root.is_junction():
+            return UNREADABLE
+    return _file_digest(path)
+
+
+def _collect_refs(common: Path, directory: Path, meta: dict[str, str | None]) -> None:
+    name = f"common/{directory.relative_to(common).as_posix()}"
+    try:
+        if directory.is_symlink() or directory.is_junction():
+            meta[name] = UNREADABLE
+        elif directory.is_dir():
+            for entry in directory.iterdir():
+                _collect_refs(common, entry, meta)
+        elif directory.exists():
+            meta[name] = _file_digest(directory) or UNREADABLE
+    except OSError:
+        meta[name] = UNREADABLE
 
 
 def git_metadata(git_dir: Path, common_dir: Path) -> dict[str, str | None]:
@@ -274,6 +337,7 @@ def git_metadata(git_dir: Path, common_dir: Path) -> dict[str, str | None]:
         meta[f"worktree/{name}"] = _file_digest(git_dir.joinpath(*name.split("/")))
     for name in _COMMON_META:
         meta[f"common/{name}"] = _file_digest(common_dir.joinpath(*name.split("/")))
+    _collect_refs(common_dir, common_dir / "refs", meta)
     hooks = common_dir / "hooks"
     try:
         hook_files = sorted(entry.name for entry in hooks.iterdir())
@@ -290,10 +354,12 @@ def compare(before: Snapshot, after: Snapshot, *, generated: Sequence[str], know
     ``generated`` と ``known_issues`` に当たるパスでも、評価の後の状態が :func:`_known_after_state` でなければ ``unexpected``。
     """
     changes: list[Change] = []
-    for path in sorted(set(before.entries) | set(after.entries)):
+    for path in sorted(set(before.entries) | set(after.entries) | set(before.tracked) | set(after.tracked)):
         old = before.entries.get(path)
         new = after.entries.get(path)
-        if old == new and (new is None or new[1] != UNREADABLE):
+        content = after.tracked.get(path)
+        if (old == new and (new is None or new[1] != UNREADABLE)
+                and before.tracked.get(path) == content and content != UNREADABLE):
             # 読めないファイルは、前後で同じでも変更として扱う（中身を確かめられないため）
             continue
         kind = classify(path, generated=generated, known_issues=known_issues)

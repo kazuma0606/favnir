@@ -2,6 +2,7 @@
 
 - **状態**: 承認（2026-12-20。v0.4.0 の spec の「人の承認を求める範囲」1〜10 を変更なしで承認）
 - **起票日**: 2026-12-18
+- **追補**　2026-12-21 に [ADR-006](006-single-task-control.md) で §3・§9 の保存の意図、照合と再開を決定。v0.6.0 の専用参照が異なる値なら、取り消さずに停止する。追加の項目は制御側が解釈し、既存イベントの検証と再生の前提は維持する。
 - **関連**: [構想書](../../loop_engineering_design.md) §5、[ADR-001](001-scope-and-process.md) の決定 9 と未決定事項、
   [ADR-002](002-model-gateway-local-first.md) の偽の Worker のシナリオ、[ADR-003](003-evaluator-trust-boundary.md) §3・§7、
   [ADR-004](004-disk-and-resource-budget.md)、[v0.1.0 の spec](../versions/v0.1.0/spec.md)「後のバージョンで扱う境界」

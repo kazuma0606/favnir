@@ -143,6 +143,18 @@ def _verify(tree: OwnedWorktree, oid: str, files: dict[str, BaseEntry]) -> None:
         raise GitError("作業ツリーのファイルが期待した木と一致しません")
 
 
+def verify_applied(tree: OwnedWorktree, oid: str) -> None:
+    """評価に渡す直前に、無視されたファイルも含めて適用時の木と照合する。"""
+    _verify(tree, oid, checked_tree(tree.repo, oid))
+
+
+def _controlled(path: str) -> bool:
+    parts = path.casefold().split("/")
+    return len(parts) >= 2 and parts[0] == "versions" and (
+        parts[1] == "roadmap" or parts[-1] in {"spec.md", "plan.md", "tasks.md"}
+    )
+
+
 def apply_patch(tree: OwnedWorktree, patch: bytes) -> str:
     """成功時に返す木は基準とパッチだけから作る。後で評価が書き換えたファイルは含まない。"""
     tree.check()
@@ -161,7 +173,10 @@ def apply_patch(tree: OwnedWorktree, patch: bytes) -> str:
     original = _oid(tree.repo.run("rev-parse", f"{tree.base}^{{tree}}"))
     if original == expected:
         raise PatchRejected(FailReason.NO_CHANGE, "基準と同じ木です")
-    _verify(tree, original, checked_tree(tree.repo, original))
+    before = checked_tree(tree.repo, original)
+    if any(_controlled(path) and before.get(path) != files.get(path) for path in before.keys() | files.keys()):
+        raise PatchRejected(FailReason.PATCH_FAILED, "ロードマップと版の手順書は Worker が変更できません")
+    _verify(tree, original, before)
     for options in (("--check",), ()):
         _git(tree, "apply", *options, "--index", "--whitespace=nowarn", "-", data=patch)
     _verify(tree, expected, files)

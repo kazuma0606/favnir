@@ -15,6 +15,7 @@ from dele.evaluator.workspace import (
     ChangeKind,
     GitError,
     Snapshot,
+    check_loop_source,
     compare,
     evaluator_at,
     evaluator_state,
@@ -336,3 +337,51 @@ def test_deleting_a_tracked_generated_or_known_file_is_unexpected(candidate_git:
         "fav/tmp/gen.csv": ChangeKind.UNEXPECTED,
         "crates/favnir-wasm/Cargo.lock": ChangeKind.UNEXPECTED,
     }
+
+
+def test_refresh_does_not_update_candidate_index(candidate_git: CandidateGit) -> None:
+    index = candidate_git.candidate.git_dir / "index"
+    file = candidate_git.candidate.root / "README.md"
+    data = index.read_bytes()
+    stamp = index.stat().st_mtime_ns
+    os.utime(file, (10000, 10000))
+    assert take_snapshot(candidate_git).entries == {}
+    assert (index.read_bytes(), index.stat().st_mtime_ns) == (data, stamp)
+
+
+def test_same_stat_change_is_detected_even_if_status_is_empty(candidate_git: CandidateGit, monkeypatch: pytest.MonkeyPatch) -> None:
+    file = candidate_git.candidate.root / "README.md"
+    original = file.stat()
+
+    def empty_status(_self: CandidateGit) -> list[tuple[str, str]]:
+        return []
+
+    def change() -> None:
+        file.write_bytes(b"x" * original.st_size)
+        os.utime(file, ns=(original.st_atime_ns, original.st_mtime_ns))
+
+    monkeypatch.setattr(CandidateGit, "status_entries", empty_status)
+    assert report_of(candidate_git, change) == {"README.md": ChangeKind.UNEXPECTED}
+
+
+@pytest.mark.parametrize("relative", ["refs/dele/deep/new", "packed-refs"])
+def test_shared_refs_are_protected(candidate_git: CandidateGit, relative: str) -> None:
+    before = take_snapshot(candidate_git)
+    path = candidate_git.common_dir / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    oid = candidate_git.head()
+    body = f"{oid} refs/dele/other" if relative == "packed-refs" else oid
+    path.write_bytes(f"{body}\n".encode())
+    report = compare(before, take_snapshot(candidate_git), generated=GENERATED, known_issues=KNOWN)
+    assert f"common/{relative}" in report.git_meta_changed
+    assert not report.clean
+
+
+def test_control_rejects_wheel_nested_under_checkout(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    evaluator = evaluator_at(repo)
+    relative = Path("dele/evaluator/workspace.py")
+    monkeypatch.setattr("dele.evaluator.workspace.__file__", str(repo / "loop/.venv/site-packages" / relative))
+    with pytest.raises(ConfigError, match="loop/src"):
+        check_loop_source(evaluator)
+    monkeypatch.setattr("dele.evaluator.workspace.__file__", str(repo / "loop/src" / relative))
+    check_loop_source(evaluator)

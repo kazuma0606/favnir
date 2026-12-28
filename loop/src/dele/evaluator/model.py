@@ -140,6 +140,7 @@ class EvalResult:
     environment: JsonObject
     gates: tuple[GateResult, ...]
     metrics: JsonObject
+    receipt: str | None = None
 
     @property
     def verdict(self) -> Verdict:
@@ -157,6 +158,7 @@ class EvalResult:
     def to_json(self) -> JsonObject:
         return {
             "schema": SCHEMA,
+            **({"receipt": self.receipt} if self.receipt is not None else {}),
             "dele_version": self.dele_version,
             "run_id": self.run_id,
             "started_at": self.started_at,

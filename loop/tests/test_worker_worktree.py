@@ -9,7 +9,7 @@ from worker_support import setup
 from dele.errors import ConfigError
 from dele.evaluator.workspace import GitError
 from dele.state.model import new_id
-from dele.worker.worktree import create_worktree
+from dele.worker.worktree import create_worktree, recover_worktree
 
 
 def test_detached_at_pinned_commit_even_when_head_moved(
@@ -173,3 +173,32 @@ def test_an_extra_case_variant_of_git_is_never_silently_deleted(tmp_path: Path, 
     with pytest.raises(ConfigError):
         tree.remove()
     assert (alias / "data").read_bytes() == b"unverified"
+
+
+def test_recover_uses_stored_identity_and_handles_finished_cleanup(tmp_path: Path, git_helper: GitHelper) -> None:
+    env = setup(tmp_path, git_helper)
+    tree = env.create()
+    root = tree.candidate.root
+    prefix = (env.location, env.evaluator, env.base, root.name)
+    path = "w/" + root.name
+    for bad in (None, "other"):
+        with pytest.raises(ConfigError, match="所有"):
+            recover_worktree(*prefix, path, bad)
+    with pytest.raises(ConfigError, match="相対パス"):
+        recover_worktree(*prefix, "w/other", tree.identity())
+    owned = recover_worktree(*prefix, path, tree.identity())
+    assert owned and owned.candidate == tree.candidate
+    owned.remove()
+    assert recover_worktree(*prefix, path, tree.identity()) is None
+
+
+def test_recovery_does_not_delete_replaced_directory(tmp_path: Path, git_helper: GitHelper) -> None:
+    env = setup(tmp_path, git_helper)
+    tree = env.create()
+    root = tree.candidate.root
+    moved = root.rename(tmp_path / "moved")
+    root.mkdir()
+    (root / ".git").write_bytes((moved / ".git").read_bytes())
+    with pytest.raises(ConfigError, match="所有"):
+        recover_worktree(env.location, env.evaluator, env.base, root.name, "w/" + root.name, tree.identity())
+    assert (root / ".git").exists() and (moved / "a.txt").exists()

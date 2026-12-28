@@ -15,21 +15,25 @@
 
 import argparse
 import json
+import math
 import os
 import platform
+import re
 import sqlite3
 import sys
 import traceback
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TextIO, cast
 
 from dele import __version__
 from dele.config import Config, ConfigError, load_config
+from dele.controller.run import resume, run_once
+from dele.controller.task import default_control
 from dele.evaluator.gates import EvalContext
-from dele.evaluator.model import ALL_GATES, EvalResult
-from dele.evaluator.workspace import GitError
+from dele.evaluator.model import ALL_GATES, EvalResult, GateId
+from dele.evaluator.workspace import GitError, check_loop_source
 from dele.evaluator.run import (
     DEFAULT_TIMEOUT_SECONDS,
     RESULT_FILE,
@@ -54,13 +58,14 @@ from dele.precheck.run import (
 )
 from dele.precheck.run import exit_code_of as precheck_exit_code_of
 from dele.state.init import InitResult
-from dele.state.location import default_state_context
+from dele.state.location import default_state_context, open_location
 from dele.state.lock import StateBusy
 from dele.state.machine import StateCorrupt
 from dele.state.model import printable
 from dele.state.run import format_init, format_verify, state_init, state_show, state_verify
-from dele.state.store import VerifyReport, WriterBroken
+from dele.state.store import StateWriter, VerifyReport, WriterBroken
 from dele.textio import ensure_utf8_stdio
+from dele.worker import FakeWorker, Scenario, WorkerCrash
 
 _NONE_TEXT = "(なし)"
 # 中断のときに読み直す result.json の大きさの上限（評価器が書くものは数百 KB。候補が置いた巨大なファイルを読まない）
@@ -91,8 +96,8 @@ def _positive_float(text: str) -> float:
         value = float(text)
     except ValueError as error:
         raise argparse.ArgumentTypeError(f"数ではありません: {text!r}") from error
-    if not value > 0:
-        raise argparse.ArgumentTypeError(f"0 より大きくしてください: {text!r}")
+    if not math.isfinite(value) or value <= 0:
+        raise argparse.ArgumentTypeError(f"0 より大きい有限の数にしてください: {text!r}")
     return value
 
 
@@ -132,6 +137,7 @@ def _build_parsers() -> _Parsers:
         ),
         color=False,
     )
+    evaluate_parser.add_argument("--receipt-stdin", action="store_true", help=argparse.SUPPRESS)
     evaluate_parser.add_argument("--candidate", required=True, metavar="PATH", help="評価する作業ツリー（git worktree add で作ったもの）")
     evaluate_parser.add_argument("--target-dir", required=True, metavar="PATH", help="ビルド生成物の置き場（候補の外。使い回す）")
     evaluate_parser.add_argument("--out", required=True, metavar="PATH", help="結果とログの置き場（存在しないか空のディレクトリ）")
@@ -171,6 +177,16 @@ def _build_parsers() -> _Parsers:
     state_show_parser = state_commands.add_parser("show", help="記録した状態の要約を表示する", color=False)
     state_show_parser.add_argument("--json", action="store_true", help="JSON（dele.state.show/1）で表示する")
     state_commands.add_parser("verify", help="イベントを再生し、表と成果物の整合性を確かめる", color=False)
+    run = commands.add_parser("run", help="偽の Worker で v110.1.0 のタスクを一試行だけ進める", color=False)
+    run.add_argument("--scenario", choices=[item.value for item in Scenario], default=Scenario.CORRECT.value)
+    run.add_argument(
+        "--eval-timeout", type=_positive_float, default=DEFAULT_TIMEOUT_SECONDS, metavar="SECONDS",
+        help=f"評価器の外部コマンドごとの時間上限（秒、既定 {DEFAULT_TIMEOUT_SECONDS:g}）",
+    )
+    run.add_argument("--json", action="store_true", help="実行と報告の場所を JSON で表示する")
+    recover = commands.add_parser("resume", help="中断した実行の保存を照合し、後片付けと報告を続ける", color=False)
+    recover.add_argument("run_id", metavar="RUN_ID")
+    recover.add_argument("--json", action="store_true", help="実行と報告の場所を JSON で表示する")
     return _Parsers(root=root, config=config, state=state)
 
 
@@ -207,6 +223,10 @@ def main(
             config_path: str | None = args.config
             as_json: bool = args.json
             return _config_show(state_dir=state_dir, config_path=config_path, as_json=as_json)
+    if command in {"run", "resume"}:
+        return _loop(state_dir=args.state_dir, config_path=args.config, as_json=args.json,
+                     run_id=getattr(args, "run_id", None), scenario=getattr(args, "scenario", None),
+                     eval_timeout=getattr(args, "eval_timeout", DEFAULT_TIMEOUT_SECONDS))
     if command == "state":
         if args.state_command is None:
             parsers.state.print_help()
@@ -224,7 +244,7 @@ def main(
             timeout=args.timeout,
         )
         eval_json: bool = args.json
-        return _eval(options, as_json=eval_json, context=eval_context)
+        return _eval(options, as_json=eval_json, context=eval_context, receipt_stdin=args.receipt_stdin)
     if command == "precheck":
         precheck_options = PrecheckOptions(candidate=args.candidate, base=args.base)
         precheck_json: bool = args.json
@@ -232,6 +252,48 @@ def main(
     # argparse が選択肢を検査するので、ここには来ない
     parsers.root.print_help(file=sys.stderr)
     return 2
+
+
+def _loop(
+    *, state_dir: str | None, config_path: str | None, as_json: bool,
+    run_id: str | None, scenario: str | None, eval_timeout: float,
+) -> int:
+    try:
+        config = load_config(state_dir=state_dir, config_path=config_path)
+        context = default_state_context()
+        location = open_location(config, context)
+        with StateWriter.open(location, context) as writer:
+            control = default_control(location)
+            if run_id is None:
+                control = replace(control, eval_timeout_seconds=eval_timeout)
+                result = run_once(writer, control, FakeWorker(scenario or Scenario.CORRECT))
+            else:
+                result = resume(writer, control, run_id)
+    except (KeyboardInterrupt, WorkerCrash):
+        _warn("dele: 中断しました。dele state show で実行を確認し、子孫の停止を確認してから dele resume を使ってください")
+        return EXIT_INTERRUPTED
+    except ConfigError as error:
+        _warn(f"dele: エラー: {printable(str(error))}")
+        return 2
+    except Exception as error:
+        _warn(f"dele: 実行を停止しました（{type(error).__name__}）: {printable(str(error))}。dele state show で確認してください")
+        return EXIT_ERROR
+    try:
+        if as_json:
+            print(json.dumps(result.to_json(), ensure_ascii=False, indent=2))
+        else:
+            print(f"{result.run_id}  {result.state.value}")
+            if result.attempt:
+                print(f"{result.attempt.state.value}  {printable(result.attempt.detail)}")
+            if result.commit:
+                print(f"候補  {result.commit}  {result.ref}")
+            if result.report:
+                print(f"報告  {result.report}")
+        sys.stdout.flush()
+    except (OSError, UnicodeError) as error:
+        _discard(sys.stdout)
+        _warn(f"dele: 実行結果を表示できません: {printable(str(error))}")
+    return result.exit_code
 
 
 def _state(command: str, *, state_dir: str | None, config_path: str | None, as_json: bool) -> int:
@@ -314,16 +376,28 @@ def _config_fields(config: Config) -> dict[str, str | list[str] | None]:
     }
 
 
-def _eval(options: EvalOptions, *, as_json: bool, context: EvalContext | None) -> int:
+def _eval(options: EvalOptions, *, as_json: bool, context: EvalContext | None, receipt_stdin: bool) -> int:
     # (A) 評価して result.json を書き終えるまで
     out_dir: Path | None = None
     result: EvalResult | None = None
     try:
+        receipt = None
+        if receipt_stdin:
+            # コマンド行やビルドの環境変数には残さず、判定の後で結果に加える。
+            receipt = sys.stdin.read(65)
+            if not re.fullmatch(r"[0-9a-f]{64}", receipt):
+                raise ConfigError("照合用の値が不正です")
         resolved = default_eval_context() if context is None else context
+        if receipt_stdin and context is None:
+            check_loop_source(resolved.evaluator)
+        if receipt_stdin and not options.gates and set(resolved.baseline.known_failures) != {GateId.G4}:
+            raise ConfigError("制御ループの評価には G4 の未検証の指定が必要です")
         request = prepare(options, resolved)
         # Ctrl+C のとき、result.json を書き終えたかを out_dir の中のファイルの run_id で確かめる（_written_by）
         out_dir = request.out_dir
         result = evaluate(request, resolved)
+        if receipt is not None:
+            result = replace(result, receipt=receipt)
         path = write_result(result, request.out_dir)
     except ConfigError as error:
         _warn(f"dele: エラー: {error}")

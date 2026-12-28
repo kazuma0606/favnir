@@ -1,6 +1,7 @@
 """指標（ADR-003 §5、spec §4）。指標はゲートではないので、測れなくても判定には影響させない。"""
 
 import os
+import re
 import shutil
 import statistics
 import stat
@@ -113,10 +114,12 @@ def measure_rebuilds(session: Session, count: int) -> JsonObject:
             errors.append(f"{number} 回目: {'/'.join(REBUILD_TOUCH)} の更新時刻を変えられません: {error.strerror or error}")
             continue
         step = session.cargo(f"metric-rebuild-{number}", "build", "--locked")
-        if step.ok:
-            seconds.append(step.seconds)
-        else:
+        if not step.ok:
             errors.append(f"{number} 回目: {step_reason(step)}")
+        elif not re.search(r"^[ \t]*Compiling fav v[0-9]", session.log(step), re.MULTILINE):
+            errors.append(f"{number} 回目: ログに Compiling fav v がありません")
+        else:
+            seconds.append(step.seconds)
     return samples_json(seconds, errors)
 
 

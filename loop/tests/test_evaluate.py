@@ -974,8 +974,9 @@ def test_before_snapshot_is_the_first_git_on_the_candidate(eval_setup: EvalSetup
 
     work_tree = f"--work-tree={eval_setup.candidate}"
     on_candidate = [argv for argv in argvs if work_tree in argv]
-    assert "status" in on_candidate[0]
-    assert any("rev-parse" in argv for argv in on_candidate[1:])
+    assert "update-index" in on_candidate[0] and "--really-refresh" in on_candidate[0]
+    assert "status" in on_candidate[1]
+    assert any("rev-parse" in argv for argv in on_candidate[2:])
 
 
 # --- v0.3.0: G3 の無視されたテストと実行する前の確かめ（spec 決めること 6） ---
@@ -1048,6 +1049,7 @@ def test_g3_stops_before_running_a_new_bootstrap_test(eval_setup: EvalSetup) -> 
     # 事前検査（R4）をすり抜けた変更の守り。候補ごとに人へ回さない（v0.3.1 の決めること 7）
     assert g3.reason is not None and "事前検査（R4）をすり抜けた" in g3.reason and "人の判断" not in g3.reason
     assert g3.details["unignored_bootstrap"] == ["driver::self_tests::bootstrap_new"]
+    assert g3.details["stop_cause"] == "unignored_bootstrap"
     assert not ran_tests(eval_setup)
 
 
@@ -1178,3 +1180,21 @@ def test_evaluator_info_counts_and_watches_the_new_lists(eval_setup: EvalSetup) 
     assert isinstance(info, dict)
     assert (info["baseline_ignored_test_names"], info["baseline_fav_test_names"]) == (2, 10)
     assert info["dirty"] == [BASELINE_IGNORED_PATH]
+
+
+def test_rebuild_with_no_compilation_does_not_count_fast_noop(eval_setup: EvalSetup) -> None:
+    eval_setup.scenario.set("cargo:build", compiled=False, output="   Compiling fav_extra v1.0\n")
+    result = run_eval(eval_setup, gates=(GateId.G1,), rebuilds=2)
+    count, errors = samples_of(result.metrics["rebuild_seconds"])
+    assert count == 0
+    assert isinstance(errors, list) and len(errors) == 2
+    assert all("Compiling fav v" in str(error) for error in errors)
+
+
+def test_unignored_bootstrap_in_invalid_listing_is_not_attributed_to_candidate(eval_setup: EvalSetup) -> None:
+    name = "driver::self_tests::bootstrap_new"
+    listing = list_output([*BASELINE_NAMES, name]).replace("4 tests", "5 tests")
+    eval_setup.scenario.set("cargo:test_list", output=listing)
+    g3 = g3_only(eval_setup)
+    assert g3.status == GateStatus.ERROR and g3.details["unignored_bootstrap"] == [name]
+    assert "stop_cause" not in g3.details and not ran_tests(eval_setup)

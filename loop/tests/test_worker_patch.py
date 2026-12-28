@@ -10,7 +10,7 @@ from worker_support import PATCH, REQUEST, add_file, setup
 from dele.evaluator.workspace import GitError
 from dele.state.model import FailReason
 from dele.worker.fake import FakeWorker
-from dele.worker.patch import PatchRejected, apply_patch
+from dele.worker.patch import PatchRejected, apply_patch, verify_applied
 
 
 def test_applied_tree_contains_exactly_the_patch_including_ignored_files(tmp_path: Path, git_helper: GitHelper) -> None:
@@ -129,4 +129,24 @@ def test_git_rename_with_no_text_hunks_is_a_complete_patch(tmp_path: Path, git_h
     apply_patch(tree, patch)
     assert not (tree.candidate.root / "a.txt").exists()
     assert (tree.candidate.root / "b.txt").read_bytes() == b"before\n"
+    tree.remove()
+
+
+@pytest.mark.parametrize("path", ["versions/roadmap/future.md", "versions/v1/tasks.md", "Versions/v0/Plan.MD", "versions/spec.md"])
+def test_worker_does_not_own_process_documents(tmp_path: Path, git_helper: GitHelper, path: str) -> None:
+    tree = setup(tmp_path, git_helper).create()
+    with pytest.raises(PatchRejected, match="手順書"):
+        apply_patch(tree, PATCH + add_file(path))
+    assert (tree.candidate.root / "a.txt").read_bytes() == b"before\n"
+    assert not (tree.candidate.root / path).exists()
+    tree.remove()
+
+
+def test_verify_before_evaluation_includes_ignored_input(tmp_path: Path, git_helper: GitHelper) -> None:
+    tree = setup(tmp_path, git_helper).create()
+    expected = apply_patch(tree, PATCH)
+    verify_applied(tree, expected)
+    (tree.candidate.root / "ignored").write_bytes(b"extra")
+    with pytest.raises(GitError, match="期待した木"):
+        verify_applied(tree, expected)
     tree.remove()

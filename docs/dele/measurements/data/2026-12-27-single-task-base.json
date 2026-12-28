@@ -1,0 +1,52 @@
+{
+  "dele": "0.6.0",
+  "platform": "Linux",
+  "base_commit": "9f319ac677a9ea53a168f9972d7a78571986d230",
+  "evaluator_commit": "ed94c858b8cfbdc864c862b96a4a45af3f569a53",
+  "changes_before": 0,
+  "requested_gates": [
+    "G3",
+    "G8"
+  ],
+  "verdict": "pass",
+  "complete": false,
+  "gates": {
+    "G3": "pass",
+    "G8": "pass"
+  },
+  "tests": {
+    "listed": 4643,
+    "passed": 5242,
+    "failed": 0,
+    "ignored": 95,
+    "missing": 0,
+    "added": 0,
+    "newly_ignored": 0,
+    "failed_names": []
+  },
+  "test_names_sha256": "205f67c69d9b916ed4344b5ad8bb6948ad3f96f2da0dcdd855f98eff053347b5",
+  "ignored_names_sha256": "d077b5ed2e86f4af6e6dad2d36c668fdc6190157f2c5c417f156fdaf76905b3c",
+  "crates": 645,
+  "target_fresh": true,
+  "g8_unexpected": 0,
+  "g3_runner": {
+    "guest_kernel": "6.12.117+deb13-amd64",
+    "rust_test_threads": 1,
+    "verified_calls": 12,
+    "binary_sha256": {
+      "fav_core-500c91d2a8120ece": "9352c9adb7c524454c06db0cc7132c241b5c124006f6b8eb5d72ce9e70ce2e65",
+      "fav-bd84e1b4a0c2bfca": "e1103e3484f478b13a70e974c24223be8d895e281fcf425621f1f50d40fdb733",
+      "rvm-9bd2922125c0f8c8": "338c512f6348b45fdd793d9f72257065e86ec43133be29d88e6a87b027fce534",
+      "integration-40b41832ee543a2b": "861a6dd30a079f451910aa71ac2e67fbbb52465ba94f1b5d3ae1360c74556a9b"
+    }
+  },
+  "separate_control": {
+    "binary": "fav-bd84e1b4a0c2bfca",
+    "rust_test_threads": 4,
+    "passed": 4500,
+    "failed": 0,
+    "ignored": 95,
+    "grpc_test": "backend::vm::vm_stdlib_tests::grpc_serve_raw_dispatches_handler",
+    "grpc_result": "ok"
+  }
+}

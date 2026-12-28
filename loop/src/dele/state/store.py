@@ -289,6 +289,12 @@ class StateWriter:
             finally:
                 writer._broken = True
 
+    def event_artifacts(self, seq: int) -> tuple[ArtifactRef, ...]:
+        """確定済みのイベントの成果物を、記録した順に返す。"""
+        if self._broken:
+            raise WriterBroken("書き手を開き直してからやり直してください")
+        return _refs(self._db, seq)
+
     def _rollback(self) -> None:
         self._broken = True
         self._db.execute("ROLLBACK")

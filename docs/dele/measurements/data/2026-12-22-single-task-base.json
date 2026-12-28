@@ -1,0 +1,37 @@
+{
+  "dele": "0.6.0",
+  "platform": "Linux",
+  "base_commit": "9f319ac677a9ea53a168f9972d7a78571986d230",
+  "evaluator_commit": "8fc496743ff932d2bda62c2d3db5c8a81de5fbf0",
+  "changes_before": 0,
+  "requested_gates": [
+    "G3",
+    "G8"
+  ],
+  "verdict": "fail",
+  "complete": false,
+  "gates": {
+    "G3": "fail",
+    "G8": "pass"
+  },
+  "test_names_identical_to_candidate": true,
+  "ignored_names_identical_to_candidate": true,
+  "tests": {
+    "listed": 4643,
+    "passed": 5238,
+    "failed": 4,
+    "ignored": 95,
+    "missing": 0,
+    "added": 0,
+    "newly_ignored": 0,
+    "failed_names": [
+      "driver::v206000_tests::io_batch_error_on_missing_file",
+      "driver::v206000_tests::io_batch_preserves_order",
+      "driver::v206000_tests::io_batch_reads_multiple_files",
+      "driver::v206000_tests::io_batch_reads_single_file"
+    ]
+  },
+  "crates": 645,
+  "target_fresh": true,
+  "g8_unexpected": 0
+}

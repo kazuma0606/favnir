@@ -35,7 +35,7 @@ Favnir 言語そのものの ADR は [docs/adr/](../adr/) にあり、番号は�
 - DELE v0.6.0（制御ループの一周）が完了（2026-12-28）。[ADR-006](adr/006-single-task-control.md) を承認。[spec](versions/v0.6.0/spec.md)・[plan](versions/v0.6.0/plan.md)・[tasks](versions/v0.6.0/tasks.md)。
   [正解パッチの実評価](measurements/2026-12-21-single-task.md)の 3 回目が合格し、候補を専用のローカル参照に保存。依存は 645 から 619 パッケージに減少。G4 は未検証、監視 5 件の再発と免除は 0 件
 - DELE v0.6.1（観察用の読み取りと記録）が完了（2026-12-28）。[spec](versions/v0.6.1/spec.md)・[plan](versions/v0.6.1/plan.md)・[tasks](versions/v0.6.1/tasks.md)。
-  [画面ごとの読み取り手順](measurements/2026-12-27-observation.md)と[合格・不合格の見本](measurements/data/2026-12-27-state-events.json)を用意した。状態の形式は `dele.state/1` のまま
+  [画面ごとの読み取り手順](measurements/2026-12-27-observation.md)と[実評価の履歴](measurements/data/2026-12-28-state-events.json)、[G3 の途中経過](measurements/data/2026-12-28-progress-g3.json)を用意した。状態の形式は `dele.state/1` のまま
 
 ## ロードマップ（2026-12-10 承認、概要レベル）
 

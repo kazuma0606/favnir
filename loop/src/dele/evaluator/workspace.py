@@ -19,6 +19,7 @@ from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
 
+from dele.resources.process import command
 from dele.errors import ConfigError
 from dele.paths import find_git_dirs, find_repo_root, normalize, overlaps, read_gitdir_pointer, read_pointer_text
 
@@ -129,14 +130,11 @@ def _pointer_path(path: Path, *, base: Path) -> Path:
 def run_git(argv: Sequence[str], *, cwd: Path, env: Mapping[str, str]) -> bytes:
     """git を実行して標準出力をバイトで返す。失敗は :class:`GitError`。"""
     try:
-        completed = subprocess.run(
+        completed = command(
             list(argv),
             cwd=cwd,
             env=dict(env),
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
             timeout=_GIT_TIMEOUT_SECONDS,
-            check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         raise GitError(f"git を実行できません: {error}") from error

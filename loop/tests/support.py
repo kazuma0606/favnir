@@ -122,7 +122,7 @@ def replace_result_with(monkeypatch: pytest.MonkeyPatch, action: Callable[[Repla
     monkeypatch.setattr(os, "replace", replace)
 
 
-def baseline_toml(*, known_failures: Mapping[str, str] | None = None, review_at: str = "0.7.0", e0024: int = 2) -> str:
+def baseline_toml(*, known_failures: Mapping[str, str] | None = None, review_at: str = "0.9.0", e0024: int = 2) -> str:
     """一時的なリポジトリ用の ``baseline.toml`` の中身。既知の失敗（ゲート → 理由）の見直しの時期はどれも ``review_at``。"""
     lines = [
         "[baseline]",

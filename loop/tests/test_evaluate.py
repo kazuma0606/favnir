@@ -242,7 +242,7 @@ def test_known_failure_is_not_run(eval_setup: EvalSetup) -> None:
     assert g4.status is GateStatus.KNOWN_FAILURE
     assert g4.steps == ()
     assert g4.reason is not None and "メモリを使い果たす" in g4.reason
-    assert g4.details == {"review_at": "0.7.0"}
+    assert g4.details == {"review_at": "0.9.0"}
     assert not any(call["key"] == "bootstrap" for call in eval_setup.scenario.calls())
     assert result.verdict is Verdict.PASS
     assert result.complete
@@ -1198,3 +1198,81 @@ def test_unignored_bootstrap_in_invalid_listing_is_not_attributed_to_candidate(e
     g3 = g3_only(eval_setup)
     assert g3.status == GateStatus.ERROR and g3.details["unignored_bootstrap"] == [name]
     assert "stop_cause" not in g3.details and not ran_tests(eval_setup)
+
+
+def test_failed_cleanup_in_g1_does_not_turn_a_locked_fav_into_a_g3_failure(eval_setup: EvalSetup) -> None:
+    stale = eval_setup.target / "fav" / "debug" / eval_setup.scenario.exe_name
+    stale.mkdir(parents=True)
+    eval_setup.scenario.set("cargo:test_build", exit=101)
+
+    result = run_eval(eval_setup, gates=(GateId.G1, GateId.G3))
+
+    assert statuses(result) == {"G1": "error", "G3": "error"}
+    assert not gate(result, GateId.G3).steps and result.verdict is Verdict.ERROR
+    assert not any(call["key"] == "test_build" for call in eval_setup.scenario.calls())
+
+
+@pytest.mark.parametrize("gate_id", [GateId.G1, GateId.G3])
+def test_deps_executable_lock_is_an_environment_error_before_the_build(
+    eval_setup: EvalSetup, monkeypatch: pytest.MonkeyPatch, gate_id: GateId,
+) -> None:
+    from dele.resources import windows
+
+    locked = eval_setup.target / "fav" / "debug" / "deps" / "fav-abc123.exe"
+    locked.parent.mkdir(parents=True)
+    locked.write_bytes(b"locked")
+    (locked.parent / "other.exe").write_bytes(b"other")
+    checked: list[Path] = []
+
+    def busy(path: Path) -> None:
+        checked.append(path)
+        raise PermissionError
+
+    monkeypatch.setattr(windows, "_probe_binary", busy)
+    context = dataclasses.replace(eval_setup.context(), platform="win32")
+    result = evaluate(prepare(eval_setup.options(gates=(gate_id,)), context), context)
+    assert checked == [locked] and locked.read_bytes() == b"locked"
+    assert result.verdict == Verdict.ERROR and not gate(result, gate_id).steps
+    assert gate(result, gate_id).status == GateStatus.ERROR
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows の共有モード")
+def test_windows_deps_share_lock_blocks_until_the_handle_is_closed(tmp_path: Path) -> None:
+    from dele.resources.windows import check_binaries
+
+    exe = tmp_path / "deps" / "fav-ff.exe"
+    exe.parent.mkdir()
+    exe.write_bytes(b"original")
+    with exe.open("rb"), pytest.raises(PermissionError):
+        check_binaries(tmp_path, include_main=False)
+    check_binaries(tmp_path, include_main=False)
+    assert exe.read_bytes() == b"original"
+
+
+def test_earlier_failure_survives_following_gate_environment_error(eval_setup: EvalSetup) -> None:
+    (eval_setup.target / "fav" / "debug" / eval_setup.scenario.exe_name).mkdir(parents=True)
+    eval_setup.scenario.set("cargo:clippy", exit=101)
+    result = run_eval(eval_setup, gates=(GateId.G1, GateId.G2, GateId.G3))
+    assert statuses(result) == {"G1": "error", "G2": "fail", "G3": "error"}
+    assert result.verdict is Verdict.FAIL
+
+
+def test_limit_after_failure_keeps_completed_gates_without_a_final_verdict(
+    eval_setup: EvalSetup, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from dele.resources.budget import ResourceStop
+
+    eval_setup.scenario.set("cargo:build", exit=101)
+    cargo = gates_module.Session.cargo
+
+    def limited(session: gates_module.Session, label: str, *args: str) -> StepResult:
+        if label == "G2-clippy":
+            raise ResourceStop("memory", "メモリ上限", limit=True)
+        return cargo(session, label, *args)
+
+    monkeypatch.setattr(gates_module.Session, "cargo", limited)
+    with pytest.raises(ResourceStop) as error:
+        run_eval(eval_setup, gates=(GateId.G1, GateId.G2, GateId.G3))
+    stop = run_module.write_stop(error.value, eval_setup.out, "1" * 64)
+    assert json.loads(stop.read_bytes())["completed_gates"] == {"G1": "fail"}
+    assert not (eval_setup.out / "result.json").exists()

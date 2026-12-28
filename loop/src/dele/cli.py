@@ -31,6 +31,7 @@ from dele import __version__
 from dele.config import Config, ConfigError, load_config
 from dele.controller.run import resume, run_once
 from dele.controller.task import default_control
+from dele.evaluator.environ import restricted_env
 from dele.evaluator.gates import EvalContext
 from dele.evaluator.model import ALL_GATES, EvalResult, GateId
 from dele.evaluator.workspace import GitError, check_loop_source
@@ -44,7 +45,9 @@ from dele.evaluator.run import (
     format_summary,
     prepare,
     requested_from,
+    resolve_tools,
     write_result,
+    write_stop,
 )
 from dele.precheck.model import PrecheckError
 from dele.precheck.run import (
@@ -66,6 +69,9 @@ from dele.state.model import printable
 from dele.state.run import format_init, format_verify, state_artifact, state_events, state_init, state_show, state_verify
 from dele.state.store import StateWriter, VerifyReport, WriterBroken
 from dele.textio import ensure_utf8_stdio
+from dele.resources.budget import ResourceStop
+from dele.resources.process import UnconfirmedProcess, monitor
+from dele.resources.readiness import inspect_environment
 from dele.worker import FakeWorker, Scenario, WorkerCrash
 
 _NONE_TEXT = "(なし)"
@@ -190,8 +196,9 @@ def _build_parsers() -> _Parsers:
     events.add_argument("--after", type=_sequence, default=0, metavar="SEQ", help="指定した seq より後だけを表示する")
     artifact = state_commands.add_parser("artifact", help="確定した成果物を検証してそのまま出力する", color=False)
     artifact.add_argument("sha256", metavar="SHA256", help="イベントの artifacts にある SHA-256（小文字 64 桁）")
-    run = commands.add_parser("run", help="偽の Worker で v110.1.0 のタスクを一試行だけ進める", color=False)
-    run.add_argument("--scenario", choices=[item.value for item in Scenario], default=Scenario.CORRECT.value)
+    run = commands.add_parser("run", help="偽の Worker で v110.1.0 のタスクを最大 3 試行まで進める", color=False)
+    run.add_argument("--scenario", choices=[item.value for item in Scenario], action="append",
+                     help="試行順に最大 3 回指定。以降は最後の指定を使う（既定 correct）")
     run.add_argument(
         "--eval-timeout", type=_positive_float, default=DEFAULT_TIMEOUT_SECONDS, metavar="SECONDS",
         help=f"評価器の外部コマンドごとの時間上限（秒、既定 {DEFAULT_TIMEOUT_SECONDS:g}）",
@@ -270,19 +277,23 @@ def main(
 
 def _loop(
     *, state_dir: str | None, config_path: str | None, as_json: bool,
-    run_id: str | None, scenario: str | None, eval_timeout: float,
+    run_id: str | None, scenario: list[str] | None, eval_timeout: float,
 ) -> int:
     try:
         config = load_config(state_dir=state_dir, config_path=config_path)
         context = default_state_context()
         location = open_location(config, context)
-        with StateWriter.open(location, context) as writer:
+        with StateWriter.open(location, context) as writer, monitor(location.path):
             control = default_control(location)
             if run_id is None:
                 control = replace(control, eval_timeout_seconds=eval_timeout)
-                result = run_once(writer, control, FakeWorker(scenario or Scenario.CORRECT))
+                workers = tuple(FakeWorker(name) for name in (scenario or [Scenario.CORRECT]))
+                result = run_once(writer, control, workers[0], followups=workers[1:])
             else:
                 result = resume(writer, control, run_id)
+    except UnconfirmedProcess as error:
+        _warn(f"dele: {error}")
+        return EXIT_ERROR
     except (KeyboardInterrupt, WorkerCrash):
         _warn("dele: 中断しました。dele state show で実行を確認し、子孫の停止を確認してから dele resume を使ってください")
         return EXIT_INTERRUPTED
@@ -299,6 +310,8 @@ def _loop(
             print(f"{result.run_id}  {result.state.value}")
             if result.attempt:
                 print(f"{result.attempt.state.value}  {printable(result.attempt.detail)}")
+            if result.stop_reason:
+                print(f"停止  {result.stop_reason.value}  {printable(result.detail)}（不合格 {result.failed} 回）")
             if result.commit:
                 print(f"候補  {result.commit}  {result.ref}")
             if result.report:
@@ -403,12 +416,12 @@ def _eval(options: EvalOptions, *, as_json: bool, context: EvalContext | None, r
     # (A) 評価して result.json を書き終えるまで
     out_dir: Path | None = None
     result: EvalResult | None = None
+    receipt: str | None = None
     try:
-        receipt = None
         if receipt_stdin:
             # コマンド行やビルドの環境変数には残さず、判定の後で結果に加える。
             receipt = sys.stdin.read(65)
-            if not re.fullmatch(r"[0-9a-f]{64}", receipt):
+            if receipt is None or not re.fullmatch(r"[0-9a-f]{64}", receipt):
                 raise ConfigError("照合用の値が不正です")
         resolved = default_eval_context() if context is None else context
         if receipt_stdin and context is None:
@@ -418,13 +431,29 @@ def _eval(options: EvalOptions, *, as_json: bool, context: EvalContext | None, r
         request = prepare(options, resolved)
         # Ctrl+C のとき、result.json を書き終えたかを out_dir の中のファイルの run_id で確かめる（_written_by）
         out_dir = request.out_dir
-        result = evaluate(request, resolved)
+        if context is None:
+            env = restricted_env(resolved.env, (resolved.evaluator.root, request.candidate.root,
+                                                request.out_dir, request.target_root))
+            resolved = replace(resolved, env=env, tools=resolve_tools(env, platform=resolved.platform))
+            checks = inspect_environment(request, resolved)
+            result = evaluate(request, resolved)
+            result.environment["readiness"] = checks
+        else:
+            result = evaluate(request, resolved)
         if receipt is not None:
             result = replace(result, receipt=receipt)
         path = write_result(result, request.out_dir)
     except ConfigError as error:
         _warn(f"dele: エラー: {error}")
         return 2
+    except (ResourceStop, UnconfirmedProcess) as error:
+        if isinstance(error, ResourceStop) and out_dir and receipt:
+            try:
+                write_stop(error, out_dir, receipt)
+            except OSError:
+                _warn("dele: 評価の中断理由を保存できませんでした")
+        _warn(f"dele: 環境を確認できないため評価を止めました（{error}）")
+        return EXIT_ERROR
     except KeyboardInterrupt:
         _warn_interrupted(out_dir, result)
         return EXIT_INTERRUPTED
@@ -460,7 +489,7 @@ def _precheck(options: PrecheckOptions, *, as_json: bool, context: PrecheckConte
     except KeyboardInterrupt:
         _warn("dele: 中断しました")
         return EXIT_INTERRUPTED
-    except (PrecheckError, GitError, OSError) as error:
+    except (PrecheckError, GitError, OSError, UnconfirmedProcess, ResourceStop) as error:
         _warn(f"dele: エラー: 判定できません: {error}")
         return EXIT_ERROR
     except Exception as error:

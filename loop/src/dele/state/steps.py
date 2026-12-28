@@ -5,7 +5,9 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 from dele.evaluator.model import JsonObject
-from dele.state.machine import AttemptRecord, make_event
+from dele.resources.budget import ResourceStop
+from dele.resources.process import check_budget
+from dele.state.machine import CLEANUP, AttemptRecord, make_event
 from dele.state.model import ArtifactRef, EventKind, FailReason, Ids, StepKind, StepState, TransitionError, new_id
 from dele.state.store import StateWriter
 
@@ -35,6 +37,8 @@ def record_step(
 
     result = StepResult()
     try:
+        if kind not in CLEANUP:
+            check_budget()
         yield result
     except Exception as error:
         # 例外の本文には絶対パスや Worker の入力が含まれ得る。詳細は呼び出し側に例外で返す。
@@ -46,6 +50,8 @@ def record_step(
             summary = {"detail": type(error).__name__}
         elif kind == StepKind.EVALUATE:
             summary["verdict"] = "error"
+        if isinstance(error, ResourceStop):
+            summary.update(cause="limit" if error.limit else "environment", detail=str(error))
         writer.append(make_event(writer.model, EventKind.STEP_FINISHED, ids, {
             "status": StepState.ERROR.value, "summary": summary,
         }, result.artifacts if kind == StepKind.WORKER else ()))

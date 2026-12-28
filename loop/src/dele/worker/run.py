@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from dele.evaluator.model import JsonObject
 from dele.evaluator.workspace import Candidate, Evaluator, locate_evaluator
+from dele.resources.process import check_budget, worker_timeout
 from dele.state.machine import AttemptRecord
 from dele.state.model import (
     ArtifactRef, AttemptState, FailReason, StepKind, StepState, TransitionError, new_id,
@@ -57,13 +58,14 @@ def _generate_and_apply(
     with record_step(writer, attempt, StepKind.WORKER, intent, (source,)) as step:
         step.summary.update(identity)
         try:
-            response = worker.generate(request, timeout_seconds=timeout_seconds)
+            response = worker.generate(request, timeout_seconds=worker_timeout(timeout_seconds))
         except WorkerTimeout as error:
             step.fail(FailReason.TIMEOUT, "Worker の応答が時間切れになりました")
             step.summary.update(identity)
             if error.partial is not None:
                 _record_response(writer, step, error.partial)
                 step.summary["partial"] = True
+            check_budget()
             return PreparationFailure(FailReason.TIMEOUT, None)
         _record_response(writer, step, response)
         # 現行の契約では返答の全文がパッチ。書式の検査と却下は apply で行う。
@@ -86,9 +88,9 @@ def _generate_and_apply(
 @contextmanager
 def prepare_candidate(
     writer: StateWriter, attempt_id: str, worker: Worker, request: WorkerRequest, *,
-    timeout_seconds: float, evaluator: Evaluator | None = None,
+    timeout_seconds: float, evaluator: Evaluator | None = None, defer_cleanup: bool = False,
 ) -> Generator[PreparedCandidate | PreparationFailure]:
-    """作業ツリーはブロック内だけで使う。attempt を閉じるのは掃除後に呼び出し側が行う。"""
+    """制御ループでは掃除を呼び出し側に任せ、通常時と再開時で手順をそろえる。"""
     validate_timeout(timeout_seconds)
     attempt = writer.model.attempts.get(attempt_id)
     if attempt is None or attempt.state != AttemptState.RUNNING or writer.model.latest_step(attempt_id) is not None:
@@ -107,6 +109,6 @@ def prepare_candidate(
     finally:
         # 開いた step があるときは再開時に照合する。書き手が壊れていれば作用を追加しない。
         latest = writer.model.latest_step(attempt_id)
-        if writer.usable and latest is not None and latest.state != StepState.OPEN:
+        if not defer_cleanup and writer.usable and latest is not None and latest.state != StepState.OPEN:
             with record_step(writer, attempt, StepKind.CLEANUP, {"path": path}):
                 tree.remove()

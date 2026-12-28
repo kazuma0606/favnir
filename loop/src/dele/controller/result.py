@@ -13,6 +13,7 @@ from dele.evaluator.gates import required_steps
 from dele.evaluator.model import (
     ALL_GATES, SCHEMA, GateId, GateResult, GateStatus, JsonObject, JsonValue, Verdict, is_complete, verdict_of,
 )
+from dele.evaluator.run import STOP_FILE
 from dele.state.artifacts import ArtifactStore
 from dele.state.location import check_directory, check_file
 from dele.state.model import ArtifactRef, StepState
@@ -181,11 +182,40 @@ def _save_logs(store: ArtifactStore, out: Path, required: set[str]) -> list[Arti
     return refs
 
 
+def _resource_stop(job: Evaluation, store: ArtifactStore) -> Evidence | None:
+    path = job.out / STOP_FILE
+    info = check_file(path)
+    if info is None:
+        return None
+    if info.st_size > 4096:
+        raise ResultError("中断理由が大きすぎます")
+    data = path.read_bytes()
+    report = _object(cast(JsonValue, json.loads(data.decode("utf-8"), object_pairs_hook=_unique)))
+    reason, detail, code = report.get("cause"), report.get("detail"), report.get("code")
+    if (report.get("schema") != "dele.eval.stop/1" or report.get("receipt") != job.receipt
+            or reason not in ("limit", "environment") or not isinstance(code, str)
+            or not re.fullmatch("[a-z_]{1,32}", code) or not isinstance(detail, str)
+            or not detail.isprintable() or len(detail) > 500):
+        raise ResultError("評価器の中断理由を照合できません")
+    summary: JsonObject = {"verdict": "error", "cause": reason, "resource": code, "detail": detail}
+    if "completed_gates" in report:
+        gates = _object(report["completed_gates"])
+        watched = _array(report.get("watched_failures"))
+        if (any(key not in ALL_GATES or not isinstance(value, str) or value not in GateStatus for key, value in gates.items())
+                or any(name not in WATCHED_TESTS for name in watched)):
+            raise ResultError("中断前のゲートの記録が不正です")
+        summary.update(gates=gates, watched_failures=watched)
+    return Evidence(StepState.ERROR, summary, (store.put_bytes(data, STOP_FILE),))
+
+
 def read_evidence(control: Control, job: Evaluation, exit_code: int, store: ArtifactStore) -> Evidence:
     if not all(check_directory(path) for path in (job.area.parent, job.area, job.out)):
         raise ResultError("評価の出力先がありません")
     path = job.out / "result.json"
     info = check_file(path)
+    if info is None and exit_code == 3:
+        if stopped := _resource_stop(job, store):
+            return stopped
     if not info or info.st_size > 8 * 1024**2:
         raise ResultError("結果が無いか大きすぎます")
     data = path.read_bytes()

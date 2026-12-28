@@ -13,7 +13,7 @@ from pathlib import Path
 
 from dele import __version__
 from dele.errors import ConfigError
-from dele.evaluator.environ import filtered_env, find_executable
+from dele.evaluator.environ import filtered_env, find_executable, restricted_env
 from dele.evaluator.model import JsonObject
 from dele.evaluator.run import check_launch_location, path_arg, tool_paths
 from dele.evaluator.workspace import Candidate, CandidateGit, Evaluator, GitError, locate_evaluator, validate_candidate
@@ -113,11 +113,13 @@ class PrecheckResult:
 def default_precheck_context() -> PrecheckContext:
     """実際の環境から事前検査の文脈を組み立てる（``baseline.toml`` は読まない）。"""
     evaluator = locate_evaluator()
-    env = dict(os.environ)
+    env = restricted_env(os.environ, (evaluator.root,))
     git = find_executable("git", env, platform=sys.platform)
+    if git is None:
+        raise ConfigError("git が見つかりません")
     return PrecheckContext(
         evaluator=evaluator,
-        git=("git",) if git is None else (str(git),),
+        git=(str(git),),
         env=env,
         cwd=Path.cwd(),
         home=Path.home,

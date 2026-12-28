@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from dele.errors import ConfigError
-from dele.evaluator.environ import filtered_env, find_executable
+from dele.evaluator.environ import find_executable, restricted_env
 from dele.evaluator.workspace import Candidate, Evaluator, GitError, run_git, validate_candidate
 from dele.paths import overlaps
 from dele.precheck.model import PrecheckError
@@ -16,14 +16,11 @@ from dele.state.location import MARKER, StateLocation, check_directory, check_en
 
 
 def control_repo(evaluator: Evaluator, location: StateLocation) -> RepoGit:
-    env, _ = filtered_env(os.environ)
+    env = restricted_env(os.environ, (location.path, evaluator.root))
     git = find_executable("git", env, platform=sys.platform)
     if git is None:
         raise GitError("git が見つかりません")
-    env.update(
-        GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_TERMINAL_PROMPT="0",
-        GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="", GIT_NO_REPLACE_OBJECTS="1", LC_ALL="C",
-    )
+    env["LC_ALL"] = "C"
     # 目印は検査済みの通常ファイル。その下にフックは存在しない。
     argv = (
         str(git), "--no-replace-objects", "-c", f"core.hooksPath={location.path / MARKER}", "-c", "core.fsmonitor=false",

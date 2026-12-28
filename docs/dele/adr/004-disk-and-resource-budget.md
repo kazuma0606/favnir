@@ -2,6 +2,7 @@
 
 - **状態**: 提案（草案）。ただし「確定」と書いた項目はユーザー決定済み
 - **起票日**: 2026-12-09
+- **追補**　2026-12-28　v0.7.0 で採用した条件は [ADR-007](007-run-limits.md) を参照。共有 target の自動掃除、11434 への照会、S3 への転送は行わない。GPU は OS で確認する。
 - **関連**: [構想書](../../loop_engineering_design.md) §4・§7・§8、[ADR-002](002-model-gateway-local-first.md)、[ADR-003](003-evaluator-trust-boundary.md)
 
 ---

@@ -24,8 +24,8 @@ from pathlib import Path
 
 from dele import __version__
 from dele.errors import ConfigError
-from dele.evaluator.baseline import load_baseline
-from dele.evaluator.environ import find_executable
+from dele.evaluator.baseline import WATCHED_TESTS, load_baseline
+from dele.evaluator.environ import find_executable, restricted_env
 from dele.evaluator.gates import GATE_FUNCTIONS, EvalContext, EvalRequest, Session, Tools, gate_result, known_failure
 from dele.evaluator.metrics import (
     count_packages,
@@ -52,8 +52,11 @@ from dele.evaluator.workspace import (
     validate_candidate,
 )
 from dele.paths import HomeGetter, check_drive_letter, is_within, normalize, overlaps, resolve_path_arg
+from dele.resources.budget import ResourceStop
+from dele.resources.windows import check_binaries
 
 RESULT_FILE = "result.json"
+STOP_FILE = "resource-stop.json"
 _PARTIAL_SUFFIX = ".tmp"
 DEFAULT_TIMEOUT_SECONDS = 3600.0
 
@@ -79,7 +82,7 @@ class EvalOptions:
 def default_eval_context() -> EvalContext:
     """実際の環境から評価の文脈を組み立てる（評価器のチェックアウトと同梱の基準を使う）。"""
     evaluator = locate_evaluator()
-    env = dict(os.environ)
+    env = restricted_env(os.environ, (evaluator.root,))
     return EvalContext(
         evaluator=evaluator,
         baseline=load_baseline(evaluator.root),
@@ -200,6 +203,8 @@ def evaluate(request: EvalRequest, context: EvalContext) -> EvalResult:
         try:
             before = take_snapshot(candidate_git)
             candidate_info["changes_before"] = len(before.entries)
+        except ResourceStop:
+            raise
         except Exception as error:  # G8 の比較の中の例外と同じく、G8 の error にしてほかのゲートは評価する
             before_error = str(error) if isinstance(error, (GitError, OSError)) else f"評価器の例外: {type(error).__name__}: {error}"
 
@@ -257,6 +262,8 @@ def evaluate(request: EvalRequest, context: EvalContext) -> EvalResult:
             if gate == GateId.G8:
                 try:
                     results[gate] = _hygiene_gate(session, candidate_git, before, before_error)
+                except ResourceStop:
+                    raise
                 except Exception as error:
                     results[gate] = gate_result(
                         gate, GateStatus.ERROR, (), reason=f"評価器の例外: {type(error).__name__}: {error}",
@@ -268,19 +275,23 @@ def evaluate(request: EvalRequest, context: EvalContext) -> EvalResult:
             result = results.get(gate)
             progress.finish(gate, result.status if result else None)
 
-    for gate in _BEFORE_REBUILD:
-        if gate in request.gates:
-            run_gate(gate)
-    if request.rebuilds > 0:
-        g1 = results.get(GateId.G1)
-        if g1 is not None and g1.status is GateStatus.PASS:
-            measure("rebuild_seconds", lambda: measure_rebuilds(session, request.rebuilds))
-        else:
-            metrics["rebuild_seconds"] = samples_json([], ["G1 が合格していないので測りません"])
-    if GateId.G7 in request.gates:
-        run_gate(GateId.G7)
-    if GateId.G8 in request.gates:
-        run_gate(GateId.G8)
+    try:
+        for gate in _BEFORE_REBUILD:
+            if gate in request.gates:
+                run_gate(gate)
+        if request.rebuilds > 0:
+            g1 = results.get(GateId.G1)
+            if g1 is not None and g1.status is GateStatus.PASS:
+                measure("rebuild_seconds", lambda: measure_rebuilds(session, request.rebuilds))
+            else:
+                metrics["rebuild_seconds"] = samples_json([], ["G1 が合格していないので測りません"])
+        if GateId.G7 in request.gates:
+            run_gate(GateId.G7)
+        if GateId.G8 in request.gates:
+            run_gate(GateId.G8)
+    except ResourceStop as error:
+        # 中断は評価の不合格に数えない。既に判定したゲートと監視対象の再発は残す。
+        raise EvaluationStop(error, results) from error
 
     g3 = results.get(GateId.G3)
     g1 = results.get(GateId.G1)
@@ -344,12 +355,21 @@ def _run_gate(gate: GateId, session: Session, done: dict[GateId, GateResult]) ->
     known = known_failure(gate, session.context.baseline)
     if known is not None:
         return known
+    if gate == GateId.G3 and (build := done.get(GateId.G1)) and build.status == GateStatus.ERROR and not build.steps:
+        return gate_result(gate, GateStatus.ERROR, (), reason="G1 のビルド前に問題があり G3 の実行を中止しました")
+    if session.context.platform == "win32" and gate in (GateId.G1, GateId.G3):
+        try:
+            check_binaries(session.fav_exe.parent, include_main=gate == GateId.G3)
+        except OSError:
+            return gate_result(gate, GateStatus.ERROR, (), reason="fav の実行ファイルを更新できるか確認できません")
     if gate in _NEEDS_G1:
         g1 = done.get(GateId.G1)
         if g1 is None or g1.status is not GateStatus.PASS:
             return gate_result(gate, GateStatus.SKIPPED, (), reason="G1 が合格していないので実行しません")
     try:
         return GATE_FUNCTIONS[gate](session)
+    except ResourceStop:
+        raise
     except Exception as error:  # 評価器の不具合でも、残りのゲートの評価と結果の記録は続ける
         return gate_result(gate, GateStatus.ERROR, (), reason=f"評価器の例外: {type(error).__name__}: {error}")
 
@@ -407,6 +427,8 @@ def _guarded[T](name: str, compute: Callable[[], T], errors: list[JsonValue]) ->
     """指標を計測する。例外なら ``None`` を返し、``errors`` に残す（``KeyboardInterrupt`` は受け止めない）。"""
     try:
         return compute()
+    except ResourceStop:
+        raise
     except Exception as error:
         errors.append(f"{name}: {type(error).__name__}: {error}")
         return None
@@ -487,9 +509,33 @@ def write_result(result: EvalResult, out_dir: Path) -> Path:
     一時ファイルに書いてから置き換えるので、``result.json`` は完全なものがあるか、無いかのどちらか。
     途中で例外や ``KeyboardInterrupt`` が来たら一時ファイルを消して送出し直す（v0.2.1 の spec 決めること 2）。
     """
-    path = out_dir / RESULT_FILE
-    partial = out_dir / (RESULT_FILE + _PARTIAL_SUFFIX)
-    text = json.dumps(result.to_json(), ensure_ascii=False, indent=2) + "\n"
+    return _write_document(out_dir, RESULT_FILE, result.to_json())
+
+
+class EvaluationStop(ResourceStop):
+    def __init__(self, error: ResourceStop, results: dict[GateId, GateResult]) -> None:
+        super().__init__(error.code, str(error), limit=error.limit)
+        self.completed: JsonObject = {gate.value: result.status.value for gate, result in results.items()}
+        tests = results.get(GateId.G3)
+        failed = tests.details.get("failed_names") if tests else None
+        self.watched: list[JsonValue] = [name for name in WATCHED_TESTS if isinstance(failed, list) and name in failed]
+
+
+def write_stop(error: ResourceStop, out_dir: Path, receipt: str) -> Path:
+    """子の事前確認や監視で止まったときだけ、照合可能な中断理由を返す。"""
+    data: JsonObject = {
+        "schema": "dele.eval.stop/1", "receipt": receipt, "code": error.code,
+        "cause": "limit" if error.limit else "environment", "detail": str(error),
+    }
+    if isinstance(error, EvaluationStop) and error.completed:
+        data.update(completed_gates=error.completed, watched_failures=error.watched)
+    return _write_document(out_dir, STOP_FILE, data)
+
+
+def _write_document(out_dir: Path, name: str, data: JsonObject) -> Path:
+    path = out_dir / name
+    partial = out_dir / (name + _PARTIAL_SUFFIX)
+    text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
     # 他の書き手のファイルや候補が用意したリンクは開かず、消さない。
     stream = partial.open("x", encoding="utf-8", newline="\n")
     try:

@@ -12,6 +12,7 @@ from dele.controller.result import Evaluation
 from dele.controller.task import ROADMAP, TASK_KEY, TITLE, Control
 from dele.evaluator.run import evaluate, exit_code_of, prepare, write_result
 from dele.evaluator.workspace import evaluator_at
+from dele.resources.budget import START_BYTES, Budget
 from dele.state.init import init_store
 from dele.state.location import StateLocation, default_state_context
 from dele.state.machine import AttemptRecord, make_event
@@ -40,7 +41,12 @@ def experiment(tmp_path: Path, git: GitHelper) -> Experiment:
     git.run("commit", "-qam", "evaluator", cwd=root)
     config = load_config(state_dir=str(tmp_path / "state"), config_path=None)
     location = init_store(config, CONTEXT).location
-    return Experiment(Control.pin(location, evaluator_at(root), base), location)
+    control = Control.pin(location, evaluator_at(root), base)
+
+    def ample_budget(state: Path, git_dir: Path) -> Budget:
+        return Budget(state, git_dir, available=lambda _: START_BYTES)
+
+    return Experiment(replace(control, new_budget=ample_budget), location)
 
 
 class PatchWorker:

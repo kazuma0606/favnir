@@ -3,16 +3,18 @@
 import math
 import re
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from dele import __version__
 from dele.errors import ConfigError
-from dele.evaluator.baseline import load_baseline
+from dele.evaluator.baseline import WATCHED_TESTS as WATCHED_TESTS, load_baseline
 from dele.evaluator.model import GateId
 from dele.evaluator.run import DEFAULT_TIMEOUT_SECONDS
 from dele.evaluator.workspace import Evaluator, check_loop_source, evaluator_at, evaluator_state, locate_evaluator, run_git
 from dele.precheck.tree import RepoGit
+from dele.resources.budget import Budget
 from dele.state.location import StateLocation
 from dele.state.machine import RunRecord
 from dele.worker.model import Message, WorkerRequest
@@ -23,13 +25,6 @@ TASK_KEY = "favnir/v110.1.0"
 TITLE = "v110.1.0 — 参照 0 件の依存の削除"
 TASK_PATH = "versions/v110-v115/v110.1.0/tasks.md"
 BASE_CRATES = 645
-WATCHED_TESTS = (
-    "driver::v9120_tests::impl_keyword_does_not_cause_parse_error",
-    "driver::v9120_tests::interface_keyword_does_not_cause_parse_error",
-    "driver::v100300_tests::docker_compose_uses_json_server",
-    "driver::v12600_tests::inject_postgres_config_sets_pgsslmode",
-    "driver::v12600_tests::postgres_sslmode_default_is_prefer",
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +34,7 @@ class Control:
     base: str
     commit: str
     eval_timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
+    new_budget: Callable[[Path, Path], Budget] = Budget
 
     def __post_init__(self) -> None:
         if not math.isfinite(self.eval_timeout_seconds) or self.eval_timeout_seconds <= 0:

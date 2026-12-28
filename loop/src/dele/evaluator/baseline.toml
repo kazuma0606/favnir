@@ -16,8 +16,8 @@ fav_test_names = "docs/dele/measurements/data/2026-12-16-baseline-fav-test-names
 # 基準で既知の失敗。ここに書いたゲートは実行せず known_failure と記録する。
 # review_at は見直す dele の版。評価器がその版に達したら、基準を読む時点で誤りになる（人が見直す。直ったなら消し、続けるなら書き直す）
 [known_failures.G4]
-reason = "Stage 2（compiler.fav の自己コンパイル）でメモリを使い果たす（2026-12-10 確認）。メモリの上限を付けられる v0.7.0 までは実行しない"
-review_at = "0.7.0"
+reason = "Stage 2（compiler.fav の自己コンパイル）でメモリを使い果たす（2026-12-10 確認）。基準 9f319ac に I-1 の修正を確認できないため未検証を継続し、LLM の試行前に見直す（ADR-007）"
+review_at = "0.9.0"
 
 [g5.known_errors]
 # fav check self/compiler.fav（既定経路）で許す件数の上限。増えたら不合格、減ったら改善として記録する

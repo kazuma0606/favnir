@@ -16,13 +16,45 @@ from typing import BinaryIO
 from state_gen import Generator
 
 from dele.config import load_config
-from dele.evaluator.process import kill_tree
 from dele.state.location import StateLocation, default_state_context, open_location
 from dele.state.lock import StateBusy, WriterLock
 from dele.state.store import StateWriter, VerifyReport, WriterHooks, verify
 from dele.textio import child_env
 
 HOOKS = ("after_artifact_tmp", "after_artifact_placed", "before_commit")
+
+
+def taskkill_path() -> Path:
+    """Windows の taskkill.exe の絶対パス（名前だけで起動すると、カレントディレクトリから探すため）。"""
+    system_root = os.environ.get("SystemRoot") or os.environ.get("SYSTEMROOT") or r"C:\Windows"
+    return Path(system_root) / "System32" / "taskkill.exe"
+
+
+def kill_tree(process: subprocess.Popen[bytes]) -> None:
+    """テストの補助プロセス専用。Windows の仮想環境では起動した子が Python の親になる。"""
+    if process.poll() is not None:
+        return
+    if sys.platform == "win32":
+        try:
+            subprocess.run(
+                [str(taskkill_path()), "/F", "/T", "/PID", str(process.pid)],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+                timeout=60,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    try:
+        process.kill()
+    except OSError:
+        pass
 
 
 def _child(path: Path, seed: int, hook: str) -> None:

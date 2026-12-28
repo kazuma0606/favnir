@@ -118,7 +118,7 @@ def test_version(isolated_env: dict[str, str], tmp_path: Path) -> None:
     result = run_dele(["--version"], env=isolated_env, cwd=tmp_path)
 
     assert result.returncode == 0
-    assert text(result.stdout).strip() == "dele 0.6.1"
+    assert text(result.stdout).strip() == "dele 0.7.0"
 
 
 def test_no_command_prints_help_without_reading_config(isolated_env: dict[str, str], tmp_path: Path) -> None:
@@ -191,7 +191,7 @@ def test_config_show_json(isolated_env: dict[str, str], tmp_path: Path) -> None:
     assert result.returncode == 0, text(result.stderr)
     fields = json.loads(text(result.stdout))
     assert set(fields) == {"version", "python", "state_dir", "state_dir_source", "config_file", "repo_root", "git_dirs"}
-    assert fields["version"] == "0.6.1"
+    assert fields["version"] == "0.7.0"
     assert fields["python"] == platform.python_version()
     assert Path(fields["state_dir"]) == state.resolve()
     assert fields["state_dir_source"] == "cli"
@@ -732,3 +732,35 @@ def test_eval_returns_receipt_in_result_only(
     assert json.loads((eval_setup.out / "result.json").read_bytes())["receipt"] == value
     assert value not in capsys.readouterr().out
     assert all(value.encode() not in log.read_bytes() for log in (eval_setup.out / "logs").iterdir())
+
+
+@pytest.mark.parametrize("internal", [True, False])
+def test_real_preflight_records_a_stop_only_for_the_requesting_controller(
+    eval_setup: EvalSetup, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], internal: bool,
+) -> None:
+    # 既定の入口を通す。試験用のチェックアウトの所在と、そこから起動したことだけを代替する。
+    context = eval_setup.context()
+    monkeypatch.setattr(dele.cli, "default_eval_context", lambda: context)
+
+    def check_source(evaluator: object) -> None:
+        assert evaluator == context.evaluator
+
+    monkeypatch.setattr(dele.cli, "check_loop_source", check_source)
+    (eval_setup.candidate.parent / "fav.toml").write_bytes(b"")
+    value = "2a" * 32
+    monkeypatch.setattr(sys, "stdin", io.StringIO(value))
+    args = eval_args(eval_setup, "--gate", "G3", *(["--receipt-stdin"] if internal else []))
+    assert main(args) == 3
+    streams = capsys.readouterr()
+    assert not streams.out and "fav.toml" in streams.err and value not in streams.err
+    assert not eval_setup.scenario.calls()
+    assert not (eval_setup.out / "result.json").exists()
+    assert not (eval_setup.out / "progress.json").exists()
+    stop = eval_setup.out / "resource-stop.json"
+    if internal:
+        record = json.loads(stop.read_bytes())
+        assert record["receipt"] == value and record["schema"] == "dele.eval.stop/1"
+        assert record["code"] == "settings" and record["cause"] == "environment"
+        assert "fav.toml" in record["detail"] and str(eval_setup.root) not in record["detail"]
+    else:
+        assert not stop.exists()

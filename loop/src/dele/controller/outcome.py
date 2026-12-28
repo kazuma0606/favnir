@@ -33,7 +33,11 @@ def decide(steps: list[StepRecord]) -> Outcome:
             if step.kind == StepKind.EVALUATE and summary.get("candidate_error") is True:
                 return Outcome(AttemptState.FAILED, FailReason.CANDIDATE_ERROR, "候補の変更により評価を続行できません")
             if summary.get("cause") == "limit":
-                return Outcome(AttemptState.ABORTED, AbortReason.LIMIT, "資源の上限に達しました")
-            error = summary.get("error") or summary.get("detail") or "判定できません"
+                return Outcome(AttemptState.ABORTED, AbortReason.LIMIT, str(summary.get("detail", "資源の上限に達しました")))
+            error = summary.get("detail") or summary.get("error") or "判定できません"
             return Outcome(AttemptState.ABORTED, AbortReason.ENVIRONMENT, f"{step.kind.value} で中断しました（{error}）")
+    # ゲートの通過から保存開始までの間に予算が尽きた場合も、再開時に同じ理由で閉じる。
+    for step in steps:
+        if step.kind == StepKind.CLEANUP and step.intent.get("cause") in ("limit", "environment"):
+            return Outcome(AttemptState.ABORTED, AbortReason(step.intent["cause"]), str(step.intent["detail"]))
     return Outcome(AttemptState.ABORTED, AbortReason.INTERRUPTED, "候補を保存する前に中断しました")

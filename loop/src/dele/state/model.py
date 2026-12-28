@@ -253,7 +253,9 @@ def _precheck(
     status: StepState, summary: JsonObject, artifacts: tuple[ArtifactRef, ...], rules: Mapping[str, Rule] | None,
 ) -> None:
     if status == StepState.ERROR:
-        _fields(summary, optional="detail")
+        _fields(summary, optional="detail cause")
+        if "cause" in summary and summary["cause"] not in ("limit", "environment"):
+            raise EventError("事前検査の停止理由が不正です")
         if "detail" in summary:
             _text(summary, "detail")
         return

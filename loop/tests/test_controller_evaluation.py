@@ -16,7 +16,9 @@ from dele.controller import evaluate
 from dele.controller.result import Evaluation, ResultError, read_evidence
 from dele.controller.task import WATCHED_TESTS, Control
 from dele.errors import ConfigError
+from dele.evaluator.run import write_stop
 from dele.evaluator.workspace import GitError
+from dele.resources.budget import ResourceStop
 from dele.state.artifacts import ArtifactStore
 from dele.state.lock import StateBusy, WriterLock
 from dele.state.model import StepKind, StepState
@@ -34,10 +36,10 @@ def test_invoke_forwards_per_command_timeout(
     def capture(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
         assert args[args.index("--timeout") + 1] == "7200.5"
         assert "--gate" not in args
-        assert kwargs["input"] == job.receipt.encode("ascii") and job.receipt not in args
+        assert kwargs["data"] == job.receipt.encode("ascii") and job.receipt not in args
         return subprocess.CompletedProcess(args, 1, b"output")
 
-    monkeypatch.setattr(evaluate.subprocess, "run", capture)
+    monkeypatch.setattr(evaluate, "command", capture)
     assert evaluate.invoke(control, job) == (1, b"output")
 
 
@@ -190,3 +192,27 @@ def test_precheck_uses_pinned_tree_even_with_git_replacement(tmp_path: Path, git
             ref, = writer.event_artifacts(step.seq)
             report = json.loads(writer.artifacts.check(ref).read_bytes())
             assert [entry["path"] for entry in report["changes"]] == ["a.txt"]
+
+
+def test_evaluator_stop_requires_this_receipt_and_an_error_exit(tmp_path: Path, git_helper: GitHelper) -> None:
+    env = experiment(tmp_path, git_helper)
+    job = Evaluation(tmp_path / "candidate", tmp_path / "evaluation", "a" * 64)
+    job.out.mkdir(parents=True)
+    store = ArtifactStore(env.location)
+    # 表示用の値には停止の判断をさせない。
+    (job.out / "progress.json").write_bytes(b'{"state":"failed","code":"memory"}')
+    with pytest.raises(ResultError):
+        read_evidence(env.control, job, 3, store)
+
+    error = ResourceStop("memory", "子孫のメモリ上限", limit=True)
+    write_stop(error, job.out, "b" * 64)
+    with pytest.raises(ResultError, match="照合"):
+        read_evidence(env.control, job, 3, store)
+
+    write_stop(error, job.out, job.receipt)
+    with pytest.raises(ResultError):
+        read_evidence(env.control, job, 1, store)
+    stopped = read_evidence(env.control, job, 3, store)
+    assert stopped.status == StepState.ERROR and stopped.summary["cause"] == "limit"
+    assert stopped.summary["resource"] == "memory" and stopped.summary["detail"] == str(error)
+    assert stopped.artifacts[0].name == "resource-stop.json"

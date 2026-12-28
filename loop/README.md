@@ -26,11 +26,9 @@ uv run --directory loop dele config show
 
 ## 制御ループ（`dele run`・`dele resume`）
 
-[ADR-006](../docs/dele/adr/006-single-task-control.md) の一試行を実行する。現在の題材は favnir v110.1.0 の依存の削除。実行するのは偽の Worker と本物の評価器。
-`loop/` から、未コミットの変更がないチェックアウトで使う。`git show-ref --exists` に対応した Git と、下の評価器のツールが必要。
-Linux では `fav/.cargo/config.toml` の Windows 用の指定を `export CXXFLAGS=` で無効にしておく。
-基準のテストには `io_uring` を利用できるカーネルと実行権限が必要。起動時に `EPERM` となる環境では G3 が不合格になる。
-ホーム配下の Favnir と wasm-pack のキャッシュに書き込めることも確かめる。オフラインでは、`crates/favnir-wasm/Cargo.lock` と同じ版の `wasm-bindgen` CLI を PATH に用意する。
+[ADR-006](../docs/dele/adr/006-single-task-control.md) と [ADR-007](../docs/dele/adr/007-run-limits.md) に従い、1 実行で favnir v110.1.0 の依存の削除を 1 タスク扱う。
+未コミットの変更がないチェックアウトの `loop/` から起動する。偽の Worker を使い、事前検査を通過した候補を実際にビルド・評価する。
+Git は `show-ref --exists` に対応した版が必要。動作条件は[評価器の注意点](#評価の前に確認すること)を参照。
 
 ```bash
 uv sync --locked
@@ -39,35 +37,53 @@ uv run --locked dele --state-dir ../../dele-state run --scenario correct --json
 uv run --locked dele --state-dir ../../dele-state state verify
 ```
 
-- `run` は基準 `9f319ac` と実行時の DELE の完全なコミット ID を固定する。対象のロードマップは基準から読む。
-  シナリオの既定値は `correct`。ほかの選択肢は `run --help` にある。事前検査の却下後は評価しない。
-- `run --eval-timeout SECONDS` で `eval --timeout` と同じ上限を指定できる。ビルドやテストなど、評価コマンドごとに既定 3,600 秒。
-  0 より大きい有限値を受け付け、評価前に試行に記録する。Worker の時間制限は変えない。`resume` は再評価しないため指定できない。
-- 評価ごとに空の target と一時領域を使い、再ビルドは 3 回測る。別途のクリーンビルド計測は行わない。
-  同じリポジトリのループ同士は評価を直列にする。単独の `dele eval` やほかの `cargo test` を重ねない。
-  実行前に十分な空きを確保する。評価の出力と target は `e/<step_id>/` に残る。容量の自動管理は今後の課題。
-- **G4 は未検証**。監視 5 件の再発は報告で強調する。免除はなく、同じ試行で評価し直さない。新たな不安定性は基準でも確認する。
-- `--json` は `run_id`、`state`、`attempt_id`、`outcome`、`reason`、`report`、`commit`、`ref` を返す。
-  `report` は Markdown 本文を格納した成果物のパス。拡張子はない。リンクは同じストアの成果物を指す。出力やログの公開前にパスや個人情報を確認する。
-- 合格した候補は `refs/dele/candidates/<run_id>` のみに保存する。`git show <ref>` で確認できる。
-  評価済みの変更に加わるのは制御側がチェックした v110.1.0 の `tasks.md` だけ。作業中のブランチとロードマップは変更しない。
-- 終了コードは合格が 0、不合格が 1、設定や前提の誤りが 2、環境の故障・中断した試行などが 3、Ctrl+C と試験用の `crash` が 130。
+- 基準 `9f319ac` と実行時の DELE の完全なコミット ID を固定する。ロードマップは基準から読む。割り込まれても照合を終えるまで同じチェックアウトを保つ。
+- `--scenario` は試行順に最大 3 回指定できる。既定値は `correct`。指定が尽きると最後の応答を使う。たとえば `--scenario bad_patch --scenario correct` は最初に壊れたパッチを返し、次に正解のパッチを返す。選択肢は `run --help` にある。
+- 評価ごとに専用の空の target を使い、再ビルドは 3 回測る。クリーンビルドの追加計測は行わない。同じリポジトリのループ同士は評価を直列にする。単独の `dele eval` や別の `cargo test` を重ねない。
+- 合格した候補だけを `refs/dele/candidates/<run_id>` に保存する。`git show <ref>` で確認できる。評価済みの変更に加わるのは制御側がチェックした v110.1.0 の `tasks.md` だけ。作業中のブランチとロードマップは変更しない。
 
-正解パッチの試行については、`uv run --locked python ../docs/dele/measurements/scripts/verify_single_task.py --state-dir ../../dele-state <run_id>` で、実行時と同じチェックアウトから根拠を検証できる。ビルドは繰り返さない。
+### 停止条件
+
+| 確認するもの | 続行の条件と停止時の動作 |
+|---|---|
+| 空き容量 | 各試行の前は 30 GB 以上、処理中は 15 GB 以上。状態の置き場と Git の共通ディレクトリを個別に測る。1 GB は 10 億バイト。外部コマンドを待つ間は 0.25 秒ごとに確認する |
+| メモリ | 子孫の合計 12 GiB。Windows は Job Object でコミット量を制限する。Linux は RSS 合計を約 100 ms ごとに測る。共有ページを重複して数え、瞬間的な超過を防げない |
+| 時間 | 1 実行で 6 時間。`--eval-timeout SECONDS` は評価コマンドごとの上限。既定 3,600 秒で、有限の正数を指定する。Worker の時間制限は別。候補の保存開始後は Git 参照の照合を優先する |
+| 不合格 | 新しい作業ツリーで作り直す。同じ実行で 3 回目の不合格に達すると `task.escalated` を記録し `needs_human` で停止。規定は 2 回、試行は最大 3 回 |
+| 停滞・中断 | 同じタスクで一度評価した木は再評価せず `limit` で停止。環境故障、資源不足、停滞、中断は不合格に数えず、自動再試行しない |
+
+不合格に数えるのは変更なし、パッチ不備、Worker 単独の時間切れ、事前検査の却下、ゲートや目標の未達、候補に原因があると確定した判定不能。候補の HEAD やファイルを読めないだけでは原因を決めずに止める。
+**G4 は未検証**。G3 の監視 5 件の再発は報告で強調し、失敗を免除しない。新たな不安定性は基準でも確認する。
+
+`run --json` と `resume <run_id> --json` は次の項目を返す。
+
+| 項目 | 意味 |
+|---|---|
+| `run_id`、`state`、`attempts`、`failed` | 実行 ID、状態、試行数、不合格数 |
+| `stop_reason`、`detail` | 実行の停止理由と説明。完了時の理由は `null` |
+| `attempt_id`、`outcome`、`reason`、`report` | 最後の試行の ID・結果・理由と報告のパス。最初の試行前に止まるとすべて `null` |
+| `commit`、`ref` | 保存した候補のコミットと参照。未保存なら `null` |
+
+終了コードは合格が 0、不合格で判断待ちが 1、引数や設定の誤りが 2、環境の故障・資源不足・中断した試行などが 3、Ctrl+C と試験用の `crash` が 130。
+報告は拡張子のない Markdown の成果物。リンクから過去の試行と根拠を読める。公開前にはパスや個人情報を確認する。
+
+正解パッチを 1 試行だけ評価した記録は、実行時と同じチェックアウトで `uv run --locked python ../docs/dele/measurements/scripts/verify_single_task.py --state-dir ../../dele-state <run_id>` を使って照合できる。ビルドは繰り返さない。
 既定では合格と採用を要求する。[実評価の記録](../docs/dele/measurements/2026-12-21-single-task.md)のように、不合格と保存されなかったことを調べる場合は、失敗したゲートごとに `--expect-failure G3` などを付ける。
 
 ### 途中で止まった場合
 
-`dele --state-dir ../../dele-state state show` で実行 ID と開いた step を確認する。
-**以前の実行の子孫プロセスが残っていないことを確認した後**、同じ版・同じ評価器のコミット・同じ置き場を使う。
+1. `dele --state-dir ../../dele-state state show` で実行 ID と開いた step を確認する。書き手の動作中や監視の終了前にも `state events --json` で記録を読める。
+2. 監視役は子孫を回収してから状態の置き場の `.dele-active` を消す。残っている間は `run` と `resume` が止まる。終了処理が終わっても残る場合は、書き手・監視役と子孫がすべて終了したことを確認する。名前や PID だけを頼りに停止しない。確認できなければそのまま保全する。
+3. 終了を確定できたときだけ、ほかの書き手を起動しない状態で残った目印を置き場の外に退避する。DB、作業ツリー、Git の参照は書き換えない。同じ版・コミット・置き場を使って次の順に照合する。
 
 ```bash
+uv run --locked dele --state-dir ../../dele-state state verify
 uv run --locked dele --state-dir ../../dele-state resume <run_id> --json
 uv run --locked dele --state-dir ../../dele-state state verify
 ```
 
-再開は保存の成否を照合し、掃除と報告、状態の確定を続ける。再度の Worker 呼び出し、評価、コミットは行わない。閉じた実行には前回の結果を返す。
-参照先が意図と異なる、作業ツリーの所有を確認できないといった場合は停止する。DB や参照を上書きせず、[照合の手順](../docs/dele/adr/006-single-task-control.md) に従って現物を確認する。
+再開は保存の成否を照合し、掃除と報告、結果の確定を続ける。Worker、評価、コミットのやり直しは行わない。閉じた実行には記録済みの結果を返す。`needs_human` を解除する操作は未実装。
+参照先が意図と異なる、作業ツリーの所有を確認できないといった場合は停止する。[照合の手順](../docs/dele/adr/006-single-task-control.md) に従って現物を確認する。
 
 ## 評価器（`dele eval`）
 
@@ -99,19 +115,17 @@ uv run --locked --project loop dele eval --candidate "$W\wt" --target-dir "$W\ta
 - G3 は、テストを実行する前に `--list` と `--list --ignored` の一覧で確かめる（基準のテストの欠け、新しく無視されたテスト、実行の対象になる `bootstrap_*` の増加）。
   当たればテストを実行しない（`bootstrap_*` はメモリを使い果たし得るので `error`。事前検査の R4 をすり抜けた変更の守り）。G6 は `.fav` のテスト名をファイルごとに基準と比べる
 
-注意:
+### 評価の前に確認すること
 
-- **起動はコンソールスクリプト `dele` から**（`uv run --project loop dele ...` か `loop/.venv` の `dele`）。
-  `python -m dele` はカレントディレクトリから `dele` を読み込むので、カレントが候補の中だと候補のコードが評価器として動く。
-  同じ理由で `PYTHONPATH` を設定しない
-- 候補のコード（`build.rs`、テスト）は、評価中にあなたと同じ権限で動く。信用できない候補は評価しない（OS の分離は未実装）
-- 評価の環境が違うと、候補の問題でなくても `fail` になる。PowerShell の `PATH` に Git の `mingw64\bin` が無いと `openssl` が見つからず G3 のテストが落ち、
-  worktree が CRLF だと G6 の `fav fmt --check` が落ちる（2026-12-10 の完了確認の 1 回目）。
-  favnir のテストが並列実行で競合してときどき落ちる問題は、favnir v110.0.1 で直した（基準コミット）。
-  ただし固定の名前の一時ファイルを使うテストが残るので、評価の間は同じマシンで別の `cargo test` を走らせない
-- 子プロセスには、資格情報らしい環境変数（`AWS_*`、`*_TOKEN`、`*_KEY` など）、`GIT_*`、`DATABASE_URL` などを渡さない
-- **G4（ブートストラップ）は既知の失敗として実行しない**。基準の時点で Stage 2 がメモリを使い果たす（2026-12-10 の確認では 1 件で 40 GB を超えた）。
-  手で実行するときは、メモリの監視を付ける（[watch_g4.ps1](../docs/dele/measurements/scripts/watch_g4.ps1)。target の場所とコマンドを選べる[memory_watchdog.ps1](../docs/dele/measurements/scripts/memory_watchdog.ps1) もある）
+- **起動はコンソールスクリプト `dele` から**。カレントディレクトリと `PYTHONPATH` を経由して候補側からコードを読み込まないようにする。信用できない候補は評価しない。`build.rs` とテストは同じ利用者の権限で動く。プロセスの監視だけでは OS の分離はできない。
+- 評価器は外部ツールを絶対パスから選ぶ。候補、出力先、評価器や仮想環境を PATH から外し、Windows の `.bat` や `.cmd` は起動しない。子に渡すのは OS・言語設定、ホーム・一時領域、必要な Rust やビルド設定などの[許可した名前](src/dele/evaluator/environ.py)に限る。Git の外部設定を無効化する。任意の runner、wrapper や資格情報の変数は転送しない。Linux では Windows 用の設定を避けるため子の `CXXFLAGS` を空にする。
+- 候補の上位にある Cargo、Rust、Clippy、Favnir の設定と Cargo ホームの設定を点検する。評価先とキャッシュへの書き込みも試す。G3 の Favnir のキャッシュは `HOME`、未設定なら `USERPROFILE` の下の `.fav/cache` にある。
+- G3 には `openssl` と、Linux では `io_uring` を初期化できる実行環境が必要。PowerShell から使う場合は Git の `mingw64\bin` などを PATH に含める。Windows ではビルド前に残った `deps/fav-*.exe` のロックも確かめる。G6 の `fav fmt --check` のため、作業ツリーを LF で作成する。
+- G7 は `wasm-pack`、`wasm-opt` と基準の `crates/favnir-wasm/Cargo.lock` と同じ版の `wasm-bindgen`（0.2.121）が必要。必要なキャッシュとツールはあらかじめ用意する。
+- GPU を検出したときは `nvidia-smi` で空きと計算中のプロセスを調べ、使用中・空きなし・不明なら停止する。Windows は照会できなければ停止する。ほかの Ollama への接続、モデルの解放、CPU だけを使う推論の判定は行わない。
+- **G4（自己コンパイル）は未検証**。基準では Stage 2 でメモリを使い果たす。v0.9.0 の実行前に見直す。R4 と G3 の `bootstrap_*` の保護を継続する。
+
+ビルド前に実行条件を満たせなければ環境の問題として停止する。単独の `dele eval` では `run` 全体の時間・ディスク予算や一時領域の掃除を行わない。
 
 ## 事前検査（`dele precheck`）
 
@@ -186,11 +200,12 @@ uv run dele --state-dir ../../dele-state state verify
 |---|---|
 | `.dele-state` | 形式、置き場の ID、作成日時、パスを記した目印 |
 | `lock` | 書き手の排他に使う空ファイル |
+| `.dele-active` | 外部プロセスの監視が終わるまで残す目印。読み取りを妨げない |
 | `state.db` | SQLite のイベント列と状態の写し。WAL の補助ファイルを伴うことがある |
 | `artifacts/sha256/<先頭 2 文字>/<SHA-256>` | イベントが参照する成果物。1 件 1 GiB まで |
 | `artifacts/tmp/` | 書きかけの成果物 |
 | `w/<step_id>/` | 試行ごとに作る一時的な linked worktree |
-| `e/<step_id>/` | 評価ごとの `out`・`tmp`・`target` |
+| `e/<step_id>/` | 評価ごとの `out`・`tmp`・`target`。子孫の終了と判定の根拠を確認してから、所有する `tmp` と `target` だけを削除する。評価の判定不能・中断時は保全する |
 
 終了コードは成功が 0、`verify` で見つかった食い違いが 1、引数・設定・置き場の誤りが 2、ロックの競合や読み書きの失敗などが 3、Ctrl+C が 130。
 実行やタスクの登録は `dele run` が行う。詳細は [ADR-005](../docs/dele/adr/005-state-store.md) と [v0.4.0 の仕様](../docs/dele/versions/v0.4.0/spec.md) を参照。
@@ -205,9 +220,12 @@ uv run --locked dele --state-dir ../../dele-state state artifact "$sha256"
 
 - `events`（`dele.state.events/1`）は指定した `seq` より後に確定したイベントを昇順で返す。初回は全件。次からは画面で処理した末尾を `--after` に渡す。`show` と同じく書き手のロックは取らない
 - `artifact` は `artifacts[].sha256` を受け取り、確定した参照・サイズ・SHA-256 を確かめて元のバイト列を標準出力へ書く。Worker の指示は `step.started`、返答とパッチは `step.finished` に付く
+- `run.started` の `resources.json` は上限、`attempt.started` の同名の成果物は試行開始時の観測を含む。開始前の容量不足などでは `run.stopped` に観測を付ける
+- `evaluate` と `cleanup` の `step.started` の `payload.intent.resources` に観測を残す。`cleanup` の `step.finished` の `payload.summary.temporary` は `none`（評価なし）、`removed`（削除済み）、`retained`（保全）。復旧時など値がない場合がある
+- 制御ループから起動した評価器が環境や資源の問題で止まったとき、今回の照合用の値を含む `resource-stop.json` があれば検証し、成果物に残す。中断時に確定していたゲートの結果が含まれることもある
 - 実行中のゲートは `eval` の出力先の `progress.json` に表示する。候補も変更できるので合否の根拠に使わない
 
-[画面ごとの項目と読み取り手順](../docs/dele/measurements/2026-12-27-observation.md)・[合格と不合格のイベント見本](../docs/dele/measurements/data/2026-12-27-state-events.json)
+[画面ごとの項目と読み取り手順](../docs/dele/measurements/2026-12-27-observation.md)・[合格と不合格のイベント見本](../docs/dele/measurements/data/2026-12-27-state-events.json)・[再試行と試行前の停止の見本](../docs/dele/measurements/2026-12-28-run-limits.md)
 
 ## Worker と候補の準備（Python）
 

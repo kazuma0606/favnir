@@ -37,6 +37,16 @@ _COMMIT = re.compile(r"[0-9a-f]{40}")
 _NOT_KNOWN_FAILURE = frozenset({GateId.G1, GateId.G8})
 
 
+# ADR-006 の監視対象。失敗を免除しない。
+WATCHED_TESTS = (
+    "driver::v9120_tests::impl_keyword_does_not_cause_parse_error",
+    "driver::v9120_tests::interface_keyword_does_not_cause_parse_error",
+    "driver::v100300_tests::docker_compose_uses_json_server",
+    "driver::v12600_tests::inject_postgres_config_sets_pgsslmode",
+    "driver::v12600_tests::postgres_sslmode_default_is_prefer",
+)
+
+
 @dataclass(frozen=True)
 class KnownFailure:
     """基準で既知の失敗。``review_at`` は見直す dele の版（``X.Y.Z``）。"""

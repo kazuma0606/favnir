@@ -342,6 +342,16 @@ class StateWriter:
             raise WriterBroken("書き手を開き直してからやり直してください")
         return _refs(self._db, seq)
 
+    def attempt_artifacts(self, attempt_id: str) -> tuple[ArtifactRef, ...]:
+        """開始時に確定した依頼や観測を含め、同じ成果物は初出の位置で一度だけ返す。"""
+        if self._broken:
+            raise WriterBroken("書き手を開き直してからやり直してください")
+        rows = self._db.execute(
+            "SELECT sha256,size,name FROM events JOIN event_artifacts USING(seq) "
+            "WHERE attempt_id=? ORDER BY seq,position", (attempt_id,),
+        )
+        return tuple(dict.fromkeys(ArtifactRef(*row) for row in rows))
+
     def _rollback(self) -> None:
         self._broken = True
         self._db.execute("ROLLBACK")

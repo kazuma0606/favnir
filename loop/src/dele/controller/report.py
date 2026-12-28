@@ -6,6 +6,7 @@ from typing import cast
 
 from dele.controller.outcome import Outcome
 from dele.controller.task import BASE_CRATES, TITLE
+from dele.resources.budget import MAX_FAILURES
 from dele.evaluator.model import ALL_GATES, JsonObject, JsonValue
 from dele.state.machine import AttemptRecord, StepRecord, notes_for_run
 from dele.state.model import ArtifactRef, AttemptState, StepKind, printable
@@ -46,10 +47,10 @@ def _gates(data: JsonObject) -> list[str]:
     rows = ["## 必須ゲート", "", "| ID | 内容 | 結果 |", "|---|---|---|"]
     statuses = data.get("gates")
     for gate, label in zip(ALL_GATES, _GATES, strict=True):
-        state = statuses.get(gate.value) if isinstance(statuses, dict) else "結果なし"
+        state = statuses.get(gate.value, "結果なし") if isinstance(statuses, dict) else "結果なし"
         text = "**未検証（known_failure）**" if state == "known_failure" else _safe(state)
         rows.append(f"| {gate.value} | {label} | {text} |")
-    rows.extend(["", "G4 はメモリ上限の対策まで実行しない。G3 の監視は 5 件、免除は 0 件。"])
+    rows.extend(["", "G4 は基準での修正を確認できず未検証。v0.9.0 の前に見直す。G3 の監視は 5 件、免除は 0 件。"])
     reasons = data.get("reasons")
     if isinstance(reasons, dict):
         rows.extend(f"- {_safe(gate)} `{_safe(reason)}`" for gate, reason in reasons.items())
@@ -84,6 +85,43 @@ def _findings(writer: StateWriter, attempt: AttemptRecord, precheck: ArtifactRef
     return [*result, ""]
 
 
+def _resources(writer: StateWriter, steps: list[StepRecord], refs: tuple[ArtifactRef, ...]) -> list[str]:
+    cleanup = next((s for s in reversed(steps) if s.kind == StepKind.CLEANUP and s.summary), None)
+    # 再開時には中断前の値を使う。試行の開始以降に観測を保存できなかった場合も区別する。
+    recorded = next((s for s in reversed(steps) if s.kind in (StepKind.CLEANUP, StepKind.EVALUATE)
+                     and "resources" in s.intent), None)
+    if recorded:
+        data = recorded.intent["resources"]
+        moment = "掃除前" if recorded.kind == StepKind.CLEANUP else "評価前"
+    else:
+        start = next((r for r in refs if r.name == "resources.json"), None)
+        if not start:
+            return []
+        data = cast(JsonValue, json.loads(writer.artifacts.check(start).read_bytes()))
+        moment = "試行開始時"
+    if not isinstance(data, dict):
+        return []
+    free = data.get("free_bytes")
+    minimum = data.get("minimum_bytes")
+    if not isinstance(free, dict) or not isinstance(minimum, dict):
+        return []
+    lines = [
+        "## 資源と後片付け", "", f"記録した時点は{moment}。最小値と最大値は実行開始からの観測値。", "",
+        f"- 開始時 {_number(data.get('start_bytes'), 10**9)} GB、処理中 {_number(data.get('abort_bytes'), 10**9)} GB 以上",
+        f"- 実行の残り {_number(data.get('remaining_seconds'))} 秒。空きの監視間隔 {_safe(data.get('poll_seconds'))} 秒",
+        f"- メモリ {_safe(data.get('memory_method'))}、上限 {_number(data.get('memory_bytes'), 2**30)} GiB、"
+        f"確認間隔 {_safe(data.get('memory_poll_ms'))} ms、観測した最大値 {_number(data.get('peak_memory_bytes'), 2**20)} MiB",
+    ]
+    for key in ("state", "git"):
+        lines.append(f"- {key} の空き（バイト） 最後 {_safe(free.get(key))}、最小 {_safe(minimum.get(key))}")
+    kept = (cleanup.summary or {}).get("temporary") if cleanup else None
+    if kept == "removed":
+        lines.append("- 評価の出力と根拠の成果物を保持。専用の target と tmp を削除した。")
+    if kept == "retained":
+        lines.append("- 評価の一時領域を保持。出力や停止時の状況を確認すること。")
+    return [*lines, ""]
+
+
 def _link(ref: ArtifactRef) -> str:
     return f"- [{ref.name}](../{ref.sha256[:2]}/{ref.sha256})　`{ref.sha256}`"
 
@@ -93,7 +131,7 @@ def write_report(writer: StateWriter, attempt: AttemptRecord, steps: list[StepRe
     summaries = {s.kind: s.summary or {} for s in steps}
     intent: JsonObject = {"outcome": outcome.state.value}
     with record_step(writer, attempt, StepKind.REPORT, intent) as step:
-        refs = [r for s in steps if s.kind != StepKind.REPORT for r in writer.event_artifacts(s.seq)]
+        refs = writer.attempt_artifacts(attempt.attempt_id)
         for ref in refs:
             writer.artifacts.verify_file(ref)
         precheck = next((ref for ref in refs if ref.name == "precheck.json"), None)
@@ -101,12 +139,25 @@ def write_report(writer: StateWriter, attempt: AttemptRecord, steps: list[StepRe
             f"# Favnir {TITLE}", "",
             f"**{_LABELS[outcome.state]}**　{_safe(outcome.detail)}", "",
             "目的は未使用の直接依存 tonic、prost、petgraph を削除し、依存するパッケージを減らすこと。", "",
-            f"- 実行 `{run.run_id}`、試行 `{attempt.attempt_id}`",
+            f"- 実行 `{run.run_id}`、試行 {attempt.number} 回目 `{attempt.attempt_id}`",
             f"- 基準 `{run.base_commit}`",
             f"- 評価器 DELE {_safe(run.dele_version)} `{run.evaluator_commit}`",
         ]
         if outcome.reason:
             rows.append(f"- 理由 `{outcome.reason.value}`")
+        previous = [a for a in writer.model.attempts.values() if a.task_id == attempt.task_id and a.number < attempt.number]
+        failures = sum(a.state == AttemptState.FAILED for a in previous) + int(outcome.state == AttemptState.FAILED)
+        rows.append(f"- このタスクの不合格 {failures} 回（規定 {MAX_FAILURES} 回）")
+        if failures > MAX_FAILURES:
+            rows.append("- **人の判断待ち**　規定回数を超過したため、次の試行は開始しない。")
+        if previous:
+            rows += ["", "## これまでの試行", ""]
+            for earlier in previous:
+                last = writer.model.latest_step(earlier.attempt_id)
+                if last and last.kind == StepKind.REPORT:
+                    for ref in writer.event_artifacts(last.seq):
+                        writer.artifacts.verify_file(ref)
+                        rows.append(_link(ref) + f"　{earlier.number} 回目　{_safe(earlier.detail)}")
         commit = summaries.get(StepKind.COMMIT, {})
         if outcome.state == AttemptState.PASSED:
             rows += [f"- 保存先 `{commit['ref']}`", f"- 候補 `{commit['commit']}`"]
@@ -115,7 +166,7 @@ def write_report(writer: StateWriter, attempt: AttemptRecord, steps: list[StepRe
             rows.append(f"- 適用後の木 `{applied['tree']}`")
         evaluation = summaries.get(StepKind.EVALUATE, {})
         rows += ["", *_metrics(evaluation), *_gates(evaluation), *_findings(writer, attempt, precheck)]
-        rows += ["## 処理の記録", ""]
+        rows += [*_resources(writer, steps, refs), "## 処理の記録", ""]
         rows.extend(f"- `{s.kind.value}`　{s.state.value}" for s in steps)
         rows += ["", "## 根拠（SHA-256）", "", *(_link(r) for r in refs)]
         report = writer.artifacts.put_bytes(("\n".join(rows) + "\n").encode(), "report.md")

@@ -5,11 +5,13 @@ import subprocess
 import time
 from dataclasses import dataclass
 
+from dele.resources.process import command
 from dele.controller.task import BASE_CRATES, TASK_PATH, TITLE, Control
 from dele.evaluator.model import JsonObject
 from dele.evaluator.workspace import GitError
 from dele.precheck.cargo import read_lock
 from dele.precheck.tree import RepoGit
+from dele.resources.process import check_budget, watch
 from dele.state.location import check_directory, check_file
 from dele.state.machine import AttemptRecord, StateModel, StepRecord, make_event
 from dele.state.model import EventKind as K, FailReason, Ids, StepKind, StepState, TransitionError, new_id
@@ -48,10 +50,9 @@ def candidate_ref(run_id: str) -> str:
 
 def _git(repo: RepoGit, *args: str, data: bytes | None = None, absent: bool = False) -> bytes | None:
     try:
-        proc = subprocess.run(
+        proc = command(
             [*repo.git, "--no-optional-locks", f"--git-dir={repo.common_dir}", *args],
-            cwd=repo.common_dir, env=repo.env, stdin=subprocess.DEVNULL if data is None else None,
-            input=data, capture_output=True, timeout=300, check=False,
+            cwd=repo.common_dir, env=repo.env, data=data, timeout=300,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         raise GitError(f"git {args[0]} を実行できません") from error
@@ -217,15 +218,18 @@ def save_candidate(writer: StateWriter, attempt: AttemptRecord, control: Control
     plan = _plan(control, writer.model, attempt, step_id, int(time.time()))
     ids = Ids(attempt.run_id, attempt.task_id, attempt.attempt_id, step_id)
     event = make_event(writer.model, K.STEP_STARTED, ids, {"step": StepKind.COMMIT.value, "intent": plan.intent})
+    check_budget()
     if not writer.append(event).applied:
         raise TransitionError("commit", "記録済みの保存は繰り返せません")
-    if plan.objects:
-        try:
-            write_candidate_ref(control.repo, plan)
-        except GitError:
-            # Git の応答だけで成否を決めない。参照を読み直せないときは open のまま。
-            pass
-    reconcile(writer, control, writer.model.steps[step_id], recovering=False)
+    # 保存開始後は時間・ディスクの予算より参照の照合を優先する。監視と回収は続ける。
+    with watch(None):
+        if plan.objects:
+            try:
+                write_candidate_ref(control.repo, plan)
+            except GitError:
+                # Git の応答だけで成否を決めない。参照を読み直せないときは open のまま。
+                pass
+        reconcile(writer, control, writer.model.steps[step_id], recovering=False)
 
 
 def check_saved(control: Control, step: StepRecord) -> None:

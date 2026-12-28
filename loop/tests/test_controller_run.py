@@ -57,6 +57,7 @@ def test_cli_run_resume_and_reference(
     report = Path(result["report"])
     text = report.read_text(encoding="utf-8")
     assert "未検証" in text and "G4" in text and "645" in text and "candidate.patch" in text
+    assert "worker-request.json" in text and "worker-response.json" in text and "resources.json" in text
     assert "G3-test.log" in text and "result.json" in text and str(tmp_path) not in text
     assert result["commit"] in text and result["ref"] in text
     before = read_state(env.location)
@@ -64,6 +65,9 @@ def test_cli_run_resume_and_reference(
     assert [s.kind for s in before.steps.values()] == list(StepKind)
     evaluation = before.steps[before.evaluations[result["attempt_id"]]]
     assert evaluation.intent["timeout_seconds"] == expected
+    before_evaluation = evaluation.intent["resources"]
+    assert isinstance(before_evaluation, dict) and before_evaluation["memory_poll_ms"] == 100
+    assert "記録した時点は掃除前" in text and "確認間隔 100 ms" in text
     assert not list((env.location.path / "w").iterdir())
     assert cli.main([*args, "resume", result["run_id"], "--json"]) == 0
     assert json.loads(capsys.readouterr().out) == result
@@ -93,12 +97,23 @@ def test_nonpassing_attempts_stop_with_evidence_and_do_not_publish(
     }
     with StateWriter.open(env.location, CONTEXT) as writer:
         result = run_once(writer, env.control, worker, timeout_seconds=0.01)
-        assert result.state == RunState.STOPPED and result.attempt and result.attempt.reason == reasons[scenario]
-        assert result.exit_code == (3 if scenario == "missing" else 1)
+        first = next(iter(writer.model.attempts.values()))
+        assert result.state == RunState.STOPPED and result.attempt and first.reason == reasons[scenario]
+        if scenario == "watched":
+            assert result.attempt.reason == AbortReason.LIMIT and result.failed == 1
+        else:
+            assert result.attempt.reason == reasons[scenario]
+            assert result.failed == (0 if scenario == "missing" else 3)
+        assert result.exit_code == (3 if scenario in {"missing", "watched"} else 1)
         assert result.report and not result.commit
         text = result.report.read_text(encoding="utf-8")
         if scenario == "watched":
-            assert "**監視対象の再発**" in text and WATCHED_TESTS[3] in text
+            previous = writer.model.latest_step(first.attempt_id)
+            assert previous and previous.kind == StepKind.REPORT
+            ref, = writer.event_artifacts(previous.seq)
+            first_report = writer.artifacts.check(ref).read_text(encoding="utf-8")
+            assert "**監視対象の再発**" in first_report and WATCHED_TESTS[3] in first_report
+            assert ref.sha256 in text and "停滞" in text
         if scenario == "rejected":
             assert "precheck.json" in text and "reject" in text
         if scenario == "missing":
@@ -123,6 +138,7 @@ def test_crashed_worker_leaves_no_duplicate_action(tmp_path: Path, git_helper: G
         result = resume(reopened, env.control, rid)
         assert result.attempt and result.attempt.reason == AbortReason.INTERRUPTED
         assert result.report and "abandoned" in result.report.read_text(encoding="utf-8")
+        assert "記録した時点は試行開始時" in result.report.read_text(encoding="utf-8")
         assert not list((env.location.path / "w").iterdir())
         assert len(reopened.model.attempts) == 1
         assert not reopened.model.evaluations
@@ -163,6 +179,7 @@ def test_resume_reconciles_commit_and_finishes_once(
         result = resume(reopened, env.control, rid)
         assert result.report and result.attempt
         if boundary in {"evaluate", "after_eval"}:
+            assert "記録した時点は評価前" in result.report.read_text(encoding="utf-8")
             assert result.attempt.reason == AbortReason.INTERRUPTED and not result.ref
         else:
             assert result.attempt.state == AttemptState.PASSED and result.ref

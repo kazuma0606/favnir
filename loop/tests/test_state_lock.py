@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from dele.evaluator.process import kill_tree
+from state_child import kill_tree
 from dele.state.lock import StateBusy, WriterLock
 from dele.textio import child_env
 

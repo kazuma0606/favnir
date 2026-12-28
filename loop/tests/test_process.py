@@ -6,10 +6,10 @@ import sys
 import time
 from pathlib import Path
 
-
 import pytest
 
-import dele.evaluator.process as process
+from state_child import taskkill_path
+from dele.resources import process as supervised
 from dele.evaluator.model import StepResult
 from dele.evaluator.process import Redactor, capture, read_log, run_step
 
@@ -21,13 +21,14 @@ import subprocess, sys, time
 HEART = (
     "import os, sys, time\\n"
     "open(sys.argv[2], 'w', encoding='utf-8').write(str(os.getpid()))\\n"
-    "while True:\\n"
+    "end = time.monotonic() + 20\\n"
+    "while os.path.exists(sys.argv[2]) and time.monotonic() < end:\\n"
     "    with open(sys.argv[1], 'a', encoding='utf-8') as f:\\n"
     "        f.write('x')\\n"
     "    time.sleep(0.05)\\n"
 )
 subprocess.Popen([sys.executable, "-c", HEART, sys.argv[1], sys.argv[2]])
-time.sleep(600)
+time.sleep(30)
 """
 
 
@@ -95,48 +96,25 @@ def test_timeout_kills_the_whole_process_tree(tmp_path: Path, isolated_env: dict
         assert heartbeat.stat().st_size == size  # 孫も止まった
         assert "プロセスツリーごと止めました" in read_log(tmp_path / "logs" / "01-sample.log")
     finally:
-        _kill_if_alive(pid_file)
-
-
-def _kill_if_alive(pid_file: Path) -> None:
-    """テストが失敗したときに孫を残さない。"""
-    if not pid_file.exists():
-        return
-    pid = int(pid_file.read_text(encoding="utf-8"))
-    if sys.platform == "win32":
-        subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, check=False)
-    else:
-        try:
-            os.kill(pid, 9)
-        except ProcessLookupError:
-            pass
+        # テストの失敗時も PID を再利用した別のプロセスを止めない。
+        pid_file.unlink(missing_ok=True)
 
 
 def test_keyboard_interrupt_kills_the_tree_and_propagates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    killed: list[int] = []
+    children: list[subprocess.Popen[bytes]] = []
 
-    class InterruptedPopen:
-        pid = 12345
+    def interrupted_wait(child: subprocess.Popen[bytes], timeout: float, budget: object) -> int:
+        children.append(child)
+        raise KeyboardInterrupt
 
-        def __init__(self, *_args: object, **_kwargs: object) -> None:
-            self.waits = 0
-
-        def wait(self, timeout: float | None = None) -> int:
-            self.waits += 1
-            if self.waits == 1:
-                raise KeyboardInterrupt
-            return 0
-
-        def kill(self) -> None:
-            pass
-
-    monkeypatch.setattr(process.subprocess, "Popen", InterruptedPopen)
-    monkeypatch.setattr(process, "kill_tree", lambda proc: killed.append(proc.pid))  # pyright: ignore[reportUnknownLambdaType, reportUnknownMemberType, reportUnknownArgumentType]
-
+    monkeypatch.setattr(supervised, "_wait", interrupted_wait)
     with pytest.raises(KeyboardInterrupt):
-        step(tmp_path, ["anything"], {})
+        step(tmp_path, [sys.executable, "-c", "import time; time.sleep(60)"], dict(os.environ))
 
-    assert killed == [12345]
+    assert len(children) == 1
+    child = children[0]
+    assert child.stdin and child.stdin.closed
+    assert child.returncode == 0  # 監視役を殺さず、監視役自身が回収を終えた。
 
 
 def test_redactor_replaces_longest_paths_first(tmp_path: Path) -> None:
@@ -173,25 +151,20 @@ def test_waits_in_short_intervals(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     # Windows では長い wait の間 Ctrl+C が届かないので、短い間隔で待ち直す
     timeouts: list[float | None] = []
 
-    class SlowPopen:
-        pid = 1
+    wait = subprocess.Popen[bytes].wait
 
-        def __init__(self, *_args: object, **_kwargs: object) -> None:
-            pass
-
-        def wait(self, timeout: float | None = None) -> int:
+    def slow_wait(child: subprocess.Popen[bytes], timeout: float | None = None) -> int:
+        if child.stdin is not None and not child.stdin.closed:
             timeouts.append(timeout)
             if len(timeouts) < 3:
                 raise subprocess.TimeoutExpired("x", timeout or 0)
-            return 0
+        return wait(child, timeout)
 
-    monkeypatch.setattr(process.subprocess, "Popen", SlowPopen)
-
-    result = step(tmp_path, ["anything"], {}, timeout=3600)
-
+    monkeypatch.setattr(subprocess.Popen, "wait", slow_wait)
+    result = step(tmp_path, [sys.executable, "-c", "pass"], dict(os.environ), timeout=3600)
     assert result.exit_code == 0
-    assert len(timeouts) == 3
-    assert all(timeout is not None and timeout <= 0.5 for timeout in timeouts)
+    assert len(timeouts) >= 3
+    assert all(timeout is not None and 0 < timeout <= 0.5 for timeout in timeouts)
 
 
 def test_redactor_also_replaces_forward_slash_forms() -> None:
@@ -205,7 +178,7 @@ def test_taskkill_is_called_by_absolute_path(tmp_path: Path, monkeypatch: pytest
     if sys.platform != "win32":
         # POSIX ではドライブ文字から始まるパスは絶対パスにならない。
         monkeypatch.setenv("SystemRoot", str(tmp_path))
-    path = process.taskkill_path()
+    path = taskkill_path()
 
     assert path.is_absolute()
     assert path.name == "taskkill.exe"

@@ -3,10 +3,12 @@
 import json
 import os
 import secrets
-import subprocess
 import sys
 from pathlib import Path
 
+from dele.resources.budget import RUN_SECONDS
+from dele.resources.process import command, evaluation_resources, watch
+from dele.controller.area import create_area
 from dele.controller.result import Evaluation, ResultError, read_evidence
 from dele.controller.task import Control
 from dele.errors import ConfigError
@@ -57,9 +59,9 @@ def invoke(control: Control, job: Evaluation) -> tuple[int, bytes]:
     args = [sys.executable, "-I", "-B", "-m", "dele", "eval", "--receipt-stdin",
             "--candidate", str(job.candidate), "--target-dir", str(job.target), "--out", str(job.out),
             "--rebuilds", "3", "--timeout", str(control.eval_timeout_seconds)]
-    result = subprocess.run(
-        args, cwd=control.evaluator.root, env=env, input=job.receipt.encode("ascii"),
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False,
+    result = command(
+        args, cwd=control.evaluator.root, env=env, data=job.receipt.encode("ascii"),
+        merge=True, timeout=RUN_SECONDS,
     )
     return result.returncode, result.stdout
 
@@ -72,16 +74,18 @@ def evaluate_candidate(
     intent: JsonObject = {"evaluator_commit": control.commit, "base_commit": control.base,
                           "tree": prepared.tree, "area": f"e/{step_id}",
                           "timeout_seconds": control.eval_timeout_seconds}
+    if (resources := evaluation_resources()) is not None:
+        intent["resources"] = resources
     with record_step(writer, attempt, StepKind.EVALUATE, intent, step_id=step_id) as step:
         with WriterLock(_directory(control.evaluator.common_dir / "dele-eval")):
             control.check(run)
-            area = _directory(writer.location.path / "e") / step_id
-            area.mkdir(mode=0o700)
-            (area / "tmp").mkdir(mode=0o700)
+            area, owner = create_area(writer.location.path, step_id)
             job = Evaluation(prepared.candidate.root, area, secrets.token_hex(32))
             prepared.verify()
             code, output = invoke(control, job)
-            control.check(run)
+            # 終了した評価は最後まで照合する。予算は Git に保存する前に再確認する。
+            with watch(None):
+                control.check(run)
             diagnostic = writer.artifacts.put_bytes(output, "evaluator.log")
             try:
                 evidence = read_evidence(control, job, code, writer.artifacts)
@@ -94,5 +98,5 @@ def evaluate_candidate(
             else:
                 step.artifacts = (*evidence.artifacts, diagnostic)
                 step.status = evidence.status
-                step.summary = {**evidence.summary, "exit_code": code, "tree": prepared.tree}
+                step.summary = {**evidence.summary, "exit_code": code, "tree": prepared.tree, "owner": owner}
     return step.status == StepState.SUCCEEDED

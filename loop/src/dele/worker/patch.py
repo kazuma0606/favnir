@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from dele.resources.process import command
 from dele.evaluator.workspace import GitError
 from dele.precheck.model import PrecheckError
 from dele.precheck.tree import BaseEntry, find_changes, walk_worktree
@@ -92,11 +93,10 @@ def _git(
     if index is not None:
         env["GIT_INDEX_FILE"] = str(index)
     try:
-        result = subprocess.run(
+        result = command(
             [*repo.git, "--no-optional-locks", f"--git-dir={candidate.git_dir}", f"--work-tree={candidate.root}",
              "-c", "apply.ignoreWhitespace=false", *args],
-            cwd=candidate.root, env=env, stdin=subprocess.DEVNULL if data is None else None,
-            input=data, capture_output=True, timeout=300, check=False,
+            cwd=candidate.root, env=env, data=data, timeout=300,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         raise GitError(f"git {args[0]} を実行できません") from error

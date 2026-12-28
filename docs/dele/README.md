@@ -6,9 +6,9 @@ FAVNIR を改善対象にした、自律型ソフトウェア改善ループの�
 このディレクトリには、構想書から先の設計判断（ADR）と計測記録を置く。
 Favnir 言語そのものの ADR は [docs/adr/](../adr/) にあり、番号は別。
 
-## 現在地（2026-12-22）
+## 現在地（2026-12-28）
 
-- ブランチ: `exp/dele`（master から分岐。2026-12-20 に計画まで push 済み）
+- ブランチは `exp/dele`。v0.6.1 と観察画面をマージした `1812fc7` まで push 済み
 - ベースラインのコミット: `9f319ac`（favnir v110.0.1。2026-12-11 に `599f477`（v110.0.0）から取り直した。テスト名の集合は同じ）
 - 推論: ローカル LLM（Ollama 0.40.21、`127.0.0.1:11435`）で検証を始める
 - ループ基盤: `loop/`（Python 3.14、uv で管理、実行時の依存 0 件）。DELE v0.1.0 で骨組みを作成（`uv run --directory loop dele --help`）
@@ -36,6 +36,8 @@ Favnir 言語そのものの ADR は [docs/adr/](../adr/) にあり、番号は�
   [正解パッチの実評価](measurements/2026-12-21-single-task.md)の 3 回目が合格し、候補を専用のローカル参照に保存。依存は 645 から 619 パッケージに減少。G4 は未検証、監視 5 件の再発と免除は 0 件
 - DELE v0.6.1（観察用の読み取りと記録）が完了（2026-12-28）。[spec](versions/v0.6.1/spec.md)・[plan](versions/v0.6.1/plan.md)・[tasks](versions/v0.6.1/tasks.md)。
   [画面ごとの読み取り手順](measurements/2026-12-27-observation.md)と[実評価の履歴](measurements/data/2026-12-28-state-events.json)、[G3 の途中経過](measurements/data/2026-12-28-progress-g3.json)を用意した。状態の形式は `dele.state/1` のまま
+- DELE v0.7.0（資源の事前確認と停止条件）が完了（2026-12-28）。[ADR-007](adr/007-run-limits.md)・[spec](versions/v0.7.0/spec.md)・[plan](versions/v0.7.0/plan.md)・[tasks](versions/v0.7.0/tasks.md)。
+  [停止と再開の確認](measurements/2026-12-28-run-limits.md)、[再試行と判断待ちの見本](measurements/data/2026-12-28-retry-events.json)、[試行前の容量不足の見本](measurements/data/2026-12-28-limit-events.json)を記録した。次は v0.8.0 の障害注入テスト。
 
 ## ロードマップ（2026-12-10 承認、概要レベル）
 
@@ -73,6 +75,12 @@ DELE の各バージョンの spec / plan / tasks は `docs/dele/versions/vX.Y.Z
 - 基準と評価器のコミットを別々に固定する。合格した候補だけを専用のローカル参照に保存し、チェック済みの tasks.md はその候補だけに含める。保存の成否が不明なときは停止する。
 - テスト 5 件の再発を報告で強調する。免除は 0 件で、不合格を保持する。新たな不安定性は基準でも調べる。
 
+2026-12-28 に決まったこと（[ADR-007](adr/007-run-limits.md)）
+
+- 各保存先で開始前 30 GB、処理中 15 GB、子孫のメモリは 12 GiB。Linux は監視、Windows は Job で制限する。確認できた試行の一時領域だけを片付ける。
+- 一つの実行は 6 時間・3 試行まで。同じ木の再評価、環境の故障や資源の不足では止まり、3 回目の不合格で人の判断を待つ。
+- G4 は v0.9.0 の実行前に改めて検討する。Windows 実機での Job、ロック、再解析ポイントの確認は持ち越す。
+
 ## ADR
 
 | 番号 | タイトル | 状態 |
@@ -83,6 +91,7 @@ DELE の各バージョンの spec / plan / tasks は `docs/dele/versions/vX.Y.Z
 | [004](adr/004-disk-and-resource-budget.md) | ディスクと GPU を予算として扱い、ループの単位ごとに空きを確保する | 提案（一部確定） |
 | [005](adr/005-state-store.md) | 状態はイベントの追記で残し、成果物を先に保存してから DB のトランザクションで確定する | 承認（2026-12-20） |
 | [006](adr/006-single-task-control.md) | 評価器と基準を別々に固定し、合格した候補だけを専用のローカル参照に保存する | 承認（2026-12-21） |
+| [007](adr/007-run-limits.md) | 試行ごとの資源確認、子孫の回収、停止と再試行の条件 | 承認（2026-12-28） |
 
 状態機械とイベントの永続化は ADR-005 に、単一の書き手の再開手順は ADR-006 に記載。並列化したときの lease / fencing とバックアップからの復旧は未決定。
 
@@ -98,3 +107,4 @@ DELE の各バージョンの spec / plan / tasks は `docs/dele/versions/vX.Y.Z
 | [2026-12-20](measurements/2026-12-20-worker-controls.md) | 偽の Worker とパッチ適用（DELE v0.5.0）の対照、作業ツリーの分離と掃除、事前検査と記録の照合 |
 | [2026-12-21〜28](measurements/2026-12-21-single-task.md) | 1 タスクの実評価（DELE v0.6.0）、基準との対照と保存の照合 |
 | [2026-12-27〜28](measurements/2026-12-27-observation.md) | 観察画面で使うコマンド、イベントと Worker の成果物、ゲートの途中経過（DELE v0.6.1） |
+| [2026-12-28](measurements/2026-12-28-run-limits.md) | 容量不足、再試行と人の判断待ちの見本、プロセス回収と実環境での停止（DELE v0.7.0） |

@@ -57,12 +57,13 @@ from dele.precheck.run import (
     run_precheck,
 )
 from dele.precheck.run import exit_code_of as precheck_exit_code_of
+from dele.state.artifacts import ArtifactMissing
 from dele.state.init import InitResult
 from dele.state.location import default_state_context, open_location
 from dele.state.lock import StateBusy
 from dele.state.machine import StateCorrupt
 from dele.state.model import printable
-from dele.state.run import format_init, format_verify, state_init, state_show, state_verify
+from dele.state.run import format_init, format_verify, state_artifact, state_events, state_init, state_show, state_verify
 from dele.state.store import StateWriter, VerifyReport, WriterBroken
 from dele.textio import ensure_utf8_stdio
 from dele.worker import FakeWorker, Scenario, WorkerCrash
@@ -88,6 +89,13 @@ def _non_negative_int(text: str) -> int:
         raise argparse.ArgumentTypeError(f"整数ではありません: {text!r}") from error
     if value < 0:
         raise argparse.ArgumentTypeError(f"0 以上にしてください: {text!r}")
+    return value
+
+
+def _sequence(text: str) -> int:
+    value = _non_negative_int(text)
+    if value >= 2**63:
+        raise argparse.ArgumentTypeError("seq は符号付き 64 ビットの範囲で指定してください")
     return value
 
 
@@ -177,6 +185,11 @@ def _build_parsers() -> _Parsers:
     state_show_parser = state_commands.add_parser("show", help="記録した状態の要約を表示する", color=False)
     state_show_parser.add_argument("--json", action="store_true", help="JSON（dele.state.show/1）で表示する")
     state_commands.add_parser("verify", help="イベントを再生し、表と成果物の整合性を確かめる", color=False)
+    events = state_commands.add_parser("events", help="確定したイベントを seq の順に表示する", color=False)
+    events.add_argument("--json", action="store_true", help="JSON（dele.state.events/1）で表示する")
+    events.add_argument("--after", type=_sequence, default=0, metavar="SEQ", help="指定した seq より後だけを表示する")
+    artifact = state_commands.add_parser("artifact", help="確定した成果物を検証してそのまま出力する", color=False)
+    artifact.add_argument("sha256", metavar="SHA256", help="イベントの artifacts にある SHA-256（小文字 64 桁）")
     run = commands.add_parser("run", help="偽の Worker で v110.1.0 のタスクを一試行だけ進める", color=False)
     run.add_argument("--scenario", choices=[item.value for item in Scenario], default=Scenario.CORRECT.value)
     run.add_argument(
@@ -231,7 +244,8 @@ def main(
         if args.state_command is None:
             parsers.state.print_help()
             return 0
-        return _state(args.state_command, state_dir=args.state_dir, config_path=args.config, as_json=getattr(args, "json", False))
+        return _state(args.state_command, state_dir=args.state_dir, config_path=args.config,
+                      as_json=getattr(args, "json", False), after=getattr(args, "after", 0), digest=getattr(args, "sha256", ""))
     if command == "eval":
         gates: list[str] | None = args.gate
         options = EvalOptions(
@@ -296,7 +310,9 @@ def _loop(
     return result.exit_code
 
 
-def _state(command: str, *, state_dir: str | None, config_path: str | None, as_json: bool) -> int:
+def _state(
+    command: str, *, state_dir: str | None, config_path: str | None, as_json: bool, after: int, digest: str,
+) -> int:
     result: InitResult | VerifyReport | str
     try:
         config = load_config(state_dir=state_dir, config_path=config_path)
@@ -305,6 +321,11 @@ def _state(command: str, *, state_dir: str | None, config_path: str | None, as_j
             result = state_init(config, context)
         elif command == "verify":
             result = state_verify(config, context)
+        elif command == "artifact":
+            state_artifact(config, context, digest, sys.stdout.buffer)
+            return 0
+        elif command == "events":
+            result = state_events(config, context, after=after, as_json=as_json)
         else:
             result = state_show(config, context, as_json=as_json)
     except ConfigError as error:
@@ -316,14 +337,16 @@ def _state(command: str, *, state_dir: str | None, config_path: str | None, as_j
     except StateCorrupt as error:
         _warn(f"dele: エラー: {printable(str(error))}。dele state verify で確かめてください。新しい dele で書かれた記録かもしれません")
         return EXIT_ERROR
-    except (StateBusy, WriterBroken, OSError, sqlite3.Error) as error:
+    except (ArtifactMissing, StateBusy, WriterBroken, OSError, sqlite3.Error) as error:
+        if command == "artifact" and isinstance(error, BrokenPipeError):
+            _discard(sys.stdout)
         _warn(f"dele: エラー: {printable(str(error))}")
         return EXIT_ERROR
     except Exception as error:
         _warn(f"dele: 状態ストアの想定外の例外です: {type(error).__name__}: {printable(str(error))}")
         return EXIT_ERROR
 
-    # init と verify は処理が済んだ時点の判定を保つ。show は表示までが仕事。
+    # init と verify は処理が済んだ時点の判定を保つ。読み取りコマンドは表示までが仕事。
     code = 1 if isinstance(result, VerifyReport) and not result.ok else 0
     try:
         if isinstance(result, InitResult):
@@ -340,7 +363,7 @@ def _state(command: str, *, state_dir: str | None, config_path: str | None, as_j
     except Exception as error:
         _discard(sys.stdout)
         _warn(f"dele: 状態を表示できません: {printable(str(error))}")
-        if command == "show":
+        if command in {"show", "events"}:
             return EXIT_ERROR
     return code
 

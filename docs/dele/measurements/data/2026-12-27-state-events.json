@@ -1,0 +1,1127 @@
+{
+  "schema": "dele.state.events/1",
+  "dele_version": "0.6.1",
+  "format": "dele.state/1",
+  "store_id": "store-01a2b530aac7728882209889748974b8",
+  "after": 0,
+  "last_seq": 53,
+  "events": [
+    {
+      "seq": 1,
+      "event_id": "run-01a2b530aca571a190a4c9aca549d949:started",
+      "kind": "run.started",
+      "run_id": "run-01a2b530aca571a190a4c9aca549d949",
+      "task_id": null,
+      "attempt_id": null,
+      "step_id": null,
+      "payload": {
+        "base_commit": "9f319ac677a9ea53a168f9972d7a78571986d230",
+        "dele_version": "0.6.1",
+        "evaluator_commit": "3c538e6995500677c7b6468f61f1369332a2996e",
+        "roadmap": "versions/roadmap/roadmap-v110.1-v111.0.md"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:49:55.750+00:00"
+    },
+    {
+      "seq": 2,
+      "event_id": "task-01a2b530aca571a190a4c9adb359bf22:added",
+      "kind": "task.added",
+      "run_id": "run-01a2b530aca571a190a4c9aca549d949",
+      "task_id": "task-01a2b530aca571a190a4c9adb359bf22",
+      "attempt_id": null,
+      "step_id": null,
+      "payload": {
+        "key": "favnir/v110.1.0",
+        "title": "v110.1.0 — 参照 0 件の依存の削除"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:49:55.761+00:00"
+    },
+    {
+      "seq": 3,
+      "event_id": "task-01a2b530aca571a190a4c9adb359bf22:started:1",
+      "kind": "task.started",
+      "run_id": "run-01a2b530aca571a190a4c9aca549d949",
+      "task_id": "task-01a2b530aca571a190a4c9adb359bf22",
+      "attempt_id": null,
+      "step_id": null,
+      "payload": {},
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:49:55.763+00:00"
+    },
+    {
+      "seq": 4,
+      "event_id": "att-01a2b530aca571a190a4c9ae290ec0db:started",
+      "kind": "attempt.started",
+      "run_id": "run-01a2b530aca571a190a4c9aca549d949",
+      "task_id": "task-01a2b530aca571a190a4c9adb359bf22",
+      "attempt_id": "att-01a2b530aca571a190a4c9ae290ec0db",
+      "step_id": null,
+      "payload": {
+        "number": 1
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:49:55.766+00:00"
+    },
+    {
+      "seq": 5,
+      "event_id": "step-01a2b530acb7732e8200a29d0f399516:started",
+      "kind": "step.started",
+      "run_id": "run-01a2b530aca571a190a4c9aca549d949",
+      "task_id": "task-01a2b530aca571a190a4c9adb359bf22",
+      "attempt_id": "att-01a2b530aca571a190a4c9ae290ec0db",
+      "step_id": "step-01a2b530acb7732e8200a29d0f399516",
+      "payload": {
+        "intent": {
+          "base_commit": "9f319ac677a9ea53a168f9972d7a78571986d230",
+          "path": "w/step-01a2b530acb7732e8200a29d0f399516"
+        },
+        "step": "worktree"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:49:55.768+00:00"
+    },
+    {
+      "seq": 6,
+      "event_id": "step-01a2b530acb7732e8200a29d0f399516:finished",
+      "kind": "step.finished",
+      "run_id": "run-01a2b530aca571a190a4c9aca549d949",
+      "task_id": "task-01a2b530aca571a190a4c9adb359bf22",
+      "attempt_id": "att-01a2b530aca571a190a4c9ae290ec0db",
+      "step_id": "step-01a2b530acb7732e8200a29d0f399516",
+      "payload": {
+        "status": "succeeded",
+        "summary": {
+          "owner": "27:1871472/27:1871474",
+          "path": "w/step-01a2b530acb7732e8200a29d0f399516"
+        }
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:49:57.520+00:00"
+    },
+    {
+      "seq": 7,
+      "event_id": "step-01a2b530b39772b6b8fdcc3e569eabda:started",
+      "kind": "step.started",
+      "run_id": "run-01a2b530aca571a190a4c9aca549d949",
+      "task_id": "task-01a2b530aca571a190a4c9adb359bf22",
+      "attempt_id": "att-01a2b530aca571a190a4c9ae290ec0db",
+      "step_id": "step-01a2b530b39772b6b8fdcc3e569eabda",
+      "payload": {
+        "intent": {
+          "request": "c77a1e839950496412cde78d70e7affb3e8a67cbf7584e61fb4f8ab5ed2afd82",
+          "timeout_seconds": 1.0,
+          "worker": "fake/bad_patch"
+        },
+        "step": "worker"
+      },
+      "artifacts": [
+        {
+          "name": "worker-request.json",
+          "sha256": "c77a1e839950496412cde78d70e7affb3e8a67cbf7584e61fb4f8ab5ed2afd82",
+          "size": 1035
+        }
+      ],
+      "recorded_at": "2026-12-27T01:49:57.527+00:00"
+    },
+    {
+      "seq": 8,
+      "event_id": "step-01a2b530b39772b6b8fdcc3e569eabda:finished",
+      "kind": "step.finished",
+      "run_id": "run-01a2b530aca571a190a4c9aca549d949",
+      "task_id": "task-01a2b530aca571a190a4c9adb359bf22",
+      "attempt_id": "att-01a2b530aca571a190a4c9ae290ec0db",
+      "step_id": "step-01a2b530b39772b6b8fdcc3e569eabda",
+      "payload": {
+        "status": "succeeded",
+        "summary": {
+          "patch": "e29e2b4fff111a8bace82315013ec67c8547999bc773587254411ddcbad34703",
+          "response": "70018d8a3dd936e0489ced89649a07ba49b83f10605d6120b6ad5ab8fe96cdc8",
+          "worker": "fake/bad_patch"
+        }
+      },
+      "artifacts": [
+        {
+          "name": "worker-response.json",
+          "sha256": "70018d8a3dd936e0489ced89649a07ba49b83f10605d6120b6ad5ab8fe96cdc8",
+          "size": 234
+        },
+        {
+          "name": "candidate.patch",
+          "sha256": "e29e2b4fff111a8bace82315013ec67c8547999bc773587254411ddcbad34703",
+          "size": 65
+        }
+      ],
+      "recorded_at": "2026-12-27T01:49:57.543+00:00"
+    },
+    {
+      "seq": 9,
+      "event_id": "step-01a2b530b3a874fe95a5753132396229:started",
+      "kind": "step.started",
+      "run_id": "run-01a2b530aca571a190a4c9aca549d949",
+      "task_id": "task-01a2b530aca571a190a4c9adb359bf22",
+      "attempt_id": "att-01a2b530aca571a190a4c9ae290ec0db",
+      "step_id": "step-01a2b530b3a874fe95a5753132396229",
+      "payload": {
+        "intent": {
+          "base_commit": "9f319ac677a9ea53a168f9972d7a78571986d230",
+          "patch": "e29e2b4fff111a8bace82315013ec67c8547999bc773587254411ddcbad34703"
+        },
+        "step": "apply"
+      },
+      "artifacts": [
+        {
+          "name": "candidate.patch",
+          "sha256": "e29e2b4fff111a8bace82315013ec67c8547999bc773587254411ddcbad34703",
+          "size": 65
+        }
+      ],
+      "recorded_at": "2026-12-27T01:49:57.544+00:00"
+    },
+    {
+      "seq": 10,
+      "event_id": "step-01a2b530b3a874fe95a5753132396229:finished",
+      "kind": "step.finished",
+      "run_id": "run-01a2b530aca571a190a4c9aca549d949",
+      "task_id": "task-01a2b530aca571a190a4c9adb359bf22",
+      "attempt_id": "att-01a2b530aca571a190a4c9ae290ec0db",
+      "step_id": "step-01a2b530b3a874fe95a5753132396229",
+      "payload": {
+        "status": "failed",
+        "summary": {
+          "detail": "パッチの書式または基準に対する差分が不正です",
+          "reason": "patch_failed"
+        }
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:49:57.574+00:00"
+    },
+    {
+      "seq": 11,
+      "event_id": "step-01a2b530b3c773bb922174a4e58702bc:started",
+      "kind": "step.started",
+      "run_id": "run-01a2b530aca571a190a4c9aca549d949",
+      "task_id": "task-01a2b530aca571a190a4c9adb359bf22",
+      "attempt_id": "att-01a2b530aca571a190a4c9ae290ec0db",
+      "step_id": "step-01a2b530b3c773bb922174a4e58702bc",
+      "payload": {
+        "intent": {
+          "path": "w/step-01a2b530acb7732e8200a29d0f399516"
+        },
+        "step": "cleanup"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:49:57.575+00:00"
+    },
+    {
+      "seq": 12,
+      "event_id": "step-01a2b530b3c773bb922174a4e58702bc:finished",
+      "kind": "step.finished",
+      "run_id": "run-01a2b530aca571a190a4c9aca549d949",
+      "task_id": "task-01a2b530aca571a190a4c9adb359bf22",
+      "attempt_id": "att-01a2b530aca571a190a4c9ae290ec0db",
+      "step_id": "step-01a2b530b3c773bb922174a4e58702bc",
+      "payload": {
+        "status": "succeeded",
+        "summary": {}
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:49:57.960+00:00"
+    },
+    {
+      "seq": 13,
+      "event_id": "step-01a2b530b5757343b5e929b8bd6ab8a2:started",
+      "kind": "step.started",
+      "run_id": "run-01a2b530aca571a190a4c9aca549d949",
+      "task_id": "task-01a2b530aca571a190a4c9adb359bf22",
+      "attempt_id": "att-01a2b530aca571a190a4c9ae290ec0db",
+      "step_id": "step-01a2b530b5757343b5e929b8bd6ab8a2",
+      "payload": {
+        "intent": {
+          "outcome": "failed"
+        },
+        "step": "report"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:49:58.005+00:00"
+    },
+    {
+      "seq": 14,
+      "event_id": "step-01a2b530b5757343b5e929b8bd6ab8a2:finished",
+      "kind": "step.finished",
+      "run_id": "run-01a2b530aca571a190a4c9aca549d949",
+      "task_id": "task-01a2b530aca571a190a4c9adb359bf22",
+      "attempt_id": "att-01a2b530aca571a190a4c9ae290ec0db",
+      "step_id": "step-01a2b530b5757343b5e929b8bd6ab8a2",
+      "payload": {
+        "status": "succeeded",
+        "summary": {
+          "report": "3c7fa042f78cc2f5a07e1b7a4391baa4211aaab6566889c5bd1e9803221cc863"
+        }
+      },
+      "artifacts": [
+        {
+          "name": "report.md",
+          "sha256": "3c7fa042f78cc2f5a07e1b7a4391baa4211aaab6566889c5bd1e9803221cc863",
+          "size": 2091
+        }
+      ],
+      "recorded_at": "2026-12-27T01:49:58.032+00:00"
+    },
+    {
+      "seq": 15,
+      "event_id": "att-01a2b530aca571a190a4c9ae290ec0db:finished",
+      "kind": "attempt.finished",
+      "run_id": "run-01a2b530aca571a190a4c9aca549d949",
+      "task_id": "task-01a2b530aca571a190a4c9adb359bf22",
+      "attempt_id": "att-01a2b530aca571a190a4c9ae290ec0db",
+      "step_id": null,
+      "payload": {
+        "detail": "パッチの書式または基準に対する差分が不正です",
+        "outcome": "failed",
+        "reason": "patch_failed"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:49:58.033+00:00"
+    },
+    {
+      "seq": 16,
+      "event_id": "run-01a2b530aca571a190a4c9aca549d949:stopped:1",
+      "kind": "run.stopped",
+      "run_id": "run-01a2b530aca571a190a4c9aca549d949",
+      "task_id": null,
+      "attempt_id": null,
+      "step_id": null,
+      "payload": {
+        "detail": "パッチの書式または基準に対する差分が不正です",
+        "reason": "manual"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:49:58.034+00:00"
+    },
+    {
+      "seq": 17,
+      "event_id": "run-01a2b530b6c37135a58779b8a899ca79:started",
+      "kind": "run.started",
+      "run_id": "run-01a2b530b6c37135a58779b8a899ca79",
+      "task_id": null,
+      "attempt_id": null,
+      "step_id": null,
+      "payload": {
+        "base_commit": "9f319ac677a9ea53a168f9972d7a78571986d230",
+        "dele_version": "0.6.1",
+        "evaluator_commit": "3c538e6995500677c7b6468f61f1369332a2996e",
+        "roadmap": "versions/roadmap/roadmap-v110.1-v111.0.md"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:49:58.340+00:00"
+    },
+    {
+      "seq": 18,
+      "event_id": "task-01a2b530b6c37135a58779b97672f95f:added",
+      "kind": "task.added",
+      "run_id": "run-01a2b530b6c37135a58779b8a899ca79",
+      "task_id": "task-01a2b530b6c37135a58779b97672f95f",
+      "attempt_id": null,
+      "step_id": null,
+      "payload": {
+        "key": "favnir/v110.1.0",
+        "title": "v110.1.0 — 参照 0 件の依存の削除"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:49:58.354+00:00"
+    },
+    {
+      "seq": 19,
+      "event_id": "task-01a2b530b6c37135a58779b97672f95f:started:1",
+      "kind": "task.started",
+      "run_id": "run-01a2b530b6c37135a58779b8a899ca79",
+      "task_id": "task-01a2b530b6c37135a58779b97672f95f",
+      "attempt_id": null,
+      "step_id": null,
+      "payload": {},
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:49:58.357+00:00"
+    },
+    {
+      "seq": 20,
+      "event_id": "att-01a2b530b6c37135a58779ba72620ee8:started",
+      "kind": "attempt.started",
+      "run_id": "run-01a2b530b6c37135a58779b8a899ca79",
+      "task_id": "task-01a2b530b6c37135a58779b97672f95f",
+      "attempt_id": "att-01a2b530b6c37135a58779ba72620ee8",
+      "step_id": null,
+      "payload": {
+        "number": 1
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:49:58.358+00:00"
+    },
+    {
+      "seq": 21,
+      "event_id": "step-01a2b530b6d776809fc00965cb33f57e:started",
+      "kind": "step.started",
+      "run_id": "run-01a2b530b6c37135a58779b8a899ca79",
+      "task_id": "task-01a2b530b6c37135a58779b97672f95f",
+      "attempt_id": "att-01a2b530b6c37135a58779ba72620ee8",
+      "step_id": "step-01a2b530b6d776809fc00965cb33f57e",
+      "payload": {
+        "intent": {
+          "base_commit": "9f319ac677a9ea53a168f9972d7a78571986d230",
+          "path": "w/step-01a2b530b6d776809fc00965cb33f57e"
+        },
+        "step": "worktree"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:49:58.359+00:00"
+    },
+    {
+      "seq": 22,
+      "event_id": "step-01a2b530b6d776809fc00965cb33f57e:finished",
+      "kind": "step.finished",
+      "run_id": "run-01a2b530b6c37135a58779b8a899ca79",
+      "task_id": "task-01a2b530b6c37135a58779b97672f95f",
+      "attempt_id": "att-01a2b530b6c37135a58779ba72620ee8",
+      "step_id": "step-01a2b530b6d776809fc00965cb33f57e",
+      "payload": {
+        "status": "succeeded",
+        "summary": {
+          "owner": "27:1871926/27:1606267",
+          "path": "w/step-01a2b530b6d776809fc00965cb33f57e"
+        }
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:50:01.949+00:00"
+    },
+    {
+      "seq": 23,
+      "event_id": "step-01a2b530c4e774e8ac3a91ebc3b71054:started",
+      "kind": "step.started",
+      "run_id": "run-01a2b530b6c37135a58779b8a899ca79",
+      "task_id": "task-01a2b530b6c37135a58779b97672f95f",
+      "attempt_id": "att-01a2b530b6c37135a58779ba72620ee8",
+      "step_id": "step-01a2b530c4e774e8ac3a91ebc3b71054",
+      "payload": {
+        "intent": {
+          "request": "c77a1e839950496412cde78d70e7affb3e8a67cbf7584e61fb4f8ab5ed2afd82",
+          "timeout_seconds": 1.0,
+          "worker": "fake/correct"
+        },
+        "step": "worker"
+      },
+      "artifacts": [
+        {
+          "name": "worker-request.json",
+          "sha256": "c77a1e839950496412cde78d70e7affb3e8a67cbf7584e61fb4f8ab5ed2afd82",
+          "size": 1035
+        }
+      ],
+      "recorded_at": "2026-12-27T01:50:01.959+00:00"
+    },
+    {
+      "seq": 24,
+      "event_id": "step-01a2b530c4e774e8ac3a91ebc3b71054:finished",
+      "kind": "step.finished",
+      "run_id": "run-01a2b530b6c37135a58779b8a899ca79",
+      "task_id": "task-01a2b530b6c37135a58779b97672f95f",
+      "attempt_id": "att-01a2b530b6c37135a58779ba72620ee8",
+      "step_id": "step-01a2b530c4e774e8ac3a91ebc3b71054",
+      "payload": {
+        "status": "succeeded",
+        "summary": {
+          "patch": "2819645a350fcfe00628e8de298a106ce141d032cd9c899bd1a0cbe916a2d82d",
+          "response": "b938e02913fa09d27e02c669575056e2ba27127636ccda7201936538cba5f5fc",
+          "worker": "fake/correct"
+        }
+      },
+      "artifacts": [
+        {
+          "name": "worker-response.json",
+          "sha256": "b938e02913fa09d27e02c669575056e2ba27127636ccda7201936538cba5f5fc",
+          "size": 14201
+        },
+        {
+          "name": "candidate.patch",
+          "sha256": "2819645a350fcfe00628e8de298a106ce141d032cd9c899bd1a0cbe916a2d82d",
+          "size": 12749
+        }
+      ],
+      "recorded_at": "2026-12-27T01:50:02.001+00:00"
+    },
+    {
+      "seq": 25,
+      "event_id": "step-01a2b530c51370da9c4b49d3c78285e1:started",
+      "kind": "step.started",
+      "run_id": "run-01a2b530b6c37135a58779b8a899ca79",
+      "task_id": "task-01a2b530b6c37135a58779b97672f95f",
+      "attempt_id": "att-01a2b530b6c37135a58779ba72620ee8",
+      "step_id": "step-01a2b530c51370da9c4b49d3c78285e1",
+      "payload": {
+        "intent": {
+          "base_commit": "9f319ac677a9ea53a168f9972d7a78571986d230",
+          "patch": "2819645a350fcfe00628e8de298a106ce141d032cd9c899bd1a0cbe916a2d82d"
+        },
+        "step": "apply"
+      },
+      "artifacts": [
+        {
+          "name": "candidate.patch",
+          "sha256": "2819645a350fcfe00628e8de298a106ce141d032cd9c899bd1a0cbe916a2d82d",
+          "size": 12749
+        }
+      ],
+      "recorded_at": "2026-12-27T01:50:02.003+00:00"
+    },
+    {
+      "seq": 26,
+      "event_id": "step-01a2b530c51370da9c4b49d3c78285e1:finished",
+      "kind": "step.finished",
+      "run_id": "run-01a2b530b6c37135a58779b8a899ca79",
+      "task_id": "task-01a2b530b6c37135a58779b97672f95f",
+      "attempt_id": "att-01a2b530b6c37135a58779ba72620ee8",
+      "step_id": "step-01a2b530c51370da9c4b49d3c78285e1",
+      "payload": {
+        "status": "succeeded",
+        "summary": {
+          "tree": "b9614e6b5e2a6901590131a262cd08d26b93978f"
+        }
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:50:04.123+00:00"
+    },
+    {
+      "seq": 27,
+      "event_id": "step-01a2b530cd5d7113aa33d918993596a6:started",
+      "kind": "step.started",
+      "run_id": "run-01a2b530b6c37135a58779b8a899ca79",
+      "task_id": "task-01a2b530b6c37135a58779b97672f95f",
+      "attempt_id": "att-01a2b530b6c37135a58779ba72620ee8",
+      "step_id": "step-01a2b530cd5d7113aa33d918993596a6",
+      "payload": {
+        "intent": {
+          "base_commit": "9f319ac677a9ea53a168f9972d7a78571986d230",
+          "tree": "b9614e6b5e2a6901590131a262cd08d26b93978f"
+        },
+        "step": "precheck"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:50:04.125+00:00"
+    },
+    {
+      "seq": 28,
+      "event_id": "step-01a2b530cd5d7113aa33d918993596a6:finished",
+      "kind": "step.finished",
+      "run_id": "run-01a2b530b6c37135a58779b8a899ca79",
+      "task_id": "task-01a2b530b6c37135a58779b97672f95f",
+      "attempt_id": "att-01a2b530b6c37135a58779ba72620ee8",
+      "step_id": "step-01a2b530cd5d7113aa33d918993596a6",
+      "payload": {
+        "status": "succeeded",
+        "summary": {
+          "notes": [],
+          "notes_total": 0,
+          "verdict": "pass"
+        }
+      },
+      "artifacts": [
+        {
+          "name": "precheck.json",
+          "sha256": "770c42a9c68997d98b9817fa2cabd8b8a26de1178cedd627e7fde4be1096d397",
+          "size": 549
+        }
+      ],
+      "recorded_at": "2026-12-27T01:50:05.045+00:00"
+    },
+    {
+      "seq": 29,
+      "event_id": "step-01a2b530d0f6743cb25dabda8ffbca28:started",
+      "kind": "step.started",
+      "run_id": "run-01a2b530b6c37135a58779b8a899ca79",
+      "task_id": "task-01a2b530b6c37135a58779b97672f95f",
+      "attempt_id": "att-01a2b530b6c37135a58779ba72620ee8",
+      "step_id": "step-01a2b530d0f6743cb25dabda8ffbca28",
+      "payload": {
+        "intent": {
+          "area": "e/step-01a2b530d0f6743cb25dabda8ffbca28",
+          "base_commit": "9f319ac677a9ea53a168f9972d7a78571986d230",
+          "evaluator_commit": "3c538e6995500677c7b6468f61f1369332a2996e",
+          "timeout_seconds": 3600.0,
+          "tree": "b9614e6b5e2a6901590131a262cd08d26b93978f"
+        },
+        "step": "evaluate"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:50:05.046+00:00"
+    },
+    {
+      "seq": 30,
+      "event_id": "step-01a2b530d0f6743cb25dabda8ffbca28:finished",
+      "kind": "step.finished",
+      "run_id": "run-01a2b530b6c37135a58779b8a899ca79",
+      "task_id": "task-01a2b530b6c37135a58779b97672f95f",
+      "attempt_id": "att-01a2b530b6c37135a58779ba72620ee8",
+      "step_id": "step-01a2b530d0f6743cb25dabda8ffbca28",
+      "payload": {
+        "status": "succeeded",
+        "summary": {
+          "candidate_error": false,
+          "clean_build_seconds": null,
+          "crates": 619,
+          "exit_code": 0,
+          "failed": 0,
+          "failed_names": [],
+          "fav_exe_bytes": 1000,
+          "gates": {
+            "G1": "pass",
+            "G2": "pass",
+            "G3": "pass",
+            "G4": "known_failure",
+            "G5": "pass",
+            "G6": "pass",
+            "G7": "pass",
+            "G8": "pass"
+          },
+          "ignored": 1,
+          "passed": 3,
+          "reasons": {},
+          "rebuild_seconds": null,
+          "result": "4b465c04ef7647d6f4a403b4084db86bceee12624590ef58bfa12f97d475fb76",
+          "target_bytes": 1600,
+          "target_fresh": true,
+          "test_seconds": 0.1,
+          "tests": 3,
+          "tree": "b9614e6b5e2a6901590131a262cd08d26b93978f",
+          "unverified_gates": [
+            "G4"
+          ],
+          "verdict": "pass",
+          "watched_failures": []
+        }
+      },
+      "artifacts": [
+        {
+          "name": "result.json",
+          "sha256": "4b465c04ef7647d6f4a403b4084db86bceee12624590ef58bfa12f97d475fb76",
+          "size": 17336
+        },
+        {
+          "name": "logs/01-G1-build.log",
+          "sha256": "d3ef7c67a87493b243da30627a10fdfbfd5642e9e2558e8660da2a27d56334c0",
+          "size": 26
+        },
+        {
+          "name": "logs/02-G2-clippy.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0
+        },
+        {
+          "name": "logs/03-G3-test-build.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0
+        },
+        {
+          "name": "logs/04-G3-test-list.log",
+          "sha256": "be2a48cd422ffcf3314f34c3448c8212687c149db4d0ffc70ff52b33ef8bcdea",
+          "size": 147
+        },
+        {
+          "name": "logs/05-G3-test-list-ignored.log",
+          "sha256": "bc65dd2a5bdd063fce9ed9573386f8db847d36888ee3e090b9863a2753cdc84c",
+          "size": 109
+        },
+        {
+          "name": "logs/06-G3-test.log",
+          "sha256": "36f4c666592afe787fe3646a86b845fafc4a885b65d72d49764a63cea8810ec8",
+          "size": 162
+        },
+        {
+          "name": "logs/07-G5-check-compiler-legacy.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0
+        },
+        {
+          "name": "logs/08-G5-check-checker.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0
+        },
+        {
+          "name": "logs/09-G5-check-cli.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0
+        },
+        {
+          "name": "logs/10-G5-check-compiler-default.log",
+          "sha256": "c82f7dfac6ef6204c4d31f4ca88d8d66480367034c271e8ad14039b5bce157fe",
+          "size": 108
+        },
+        {
+          "name": "logs/11-G6-lint-compiler.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0
+        },
+        {
+          "name": "logs/12-G6-lint-checker.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0
+        },
+        {
+          "name": "logs/13-G6-fmt-compiler.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0
+        },
+        {
+          "name": "logs/14-G6-fmt-checker.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0
+        },
+        {
+          "name": "logs/15-G6-test-checker.log",
+          "sha256": "7d1db1017c471782640f00b7ec494267c71dcb7c7368c241fa16c104b27edb09",
+          "size": 154
+        },
+        {
+          "name": "logs/16-G6-test-compiler.log",
+          "sha256": "04f0f1d8e326991d3f22203291d9856f0b4cb5a353488386070656cb714ff459",
+          "size": 158
+        },
+        {
+          "name": "logs/17-G6-test-codegen.log",
+          "sha256": "d4ada66c6309f563a1a5aabb28d0e9fb6d5f8e3d172703284759791e792ac870",
+          "size": 154
+        },
+        {
+          "name": "logs/18-G6-test-lexer.log",
+          "sha256": "5f5bc5282193f1a2b6be047a6ec954d6417e1ad940138c75a43fa6312884f8dd",
+          "size": 146
+        },
+        {
+          "name": "logs/19-G6-test-parser.log",
+          "sha256": "93405a78410e1fcecf85ff65019303095235a397ab6973ca037b18c04e2e9fa0",
+          "size": 150
+        },
+        {
+          "name": "logs/20-G7-wasm.log",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0
+        },
+        {
+          "name": "test-names.txt",
+          "sha256": "93a201348b58107f5df8e31798c85cf0b42f4c36c1cfda2702426595524ad685",
+          "size": 38
+        },
+        {
+          "name": "ignored-test-names.txt",
+          "sha256": "57b3334030229e3ae98637798b439faf1a00d17ee189213bd646d76616b64afe",
+          "size": 13
+        },
+        {
+          "name": "fav-test-names.json",
+          "sha256": "4a665cc9e40806db8a371858d7b6504fd41b5cb0859c1091ae6e42d7777f6c9d",
+          "size": 327
+        },
+        {
+          "name": "evaluator.log",
+          "sha256": "efe77b201dc216c0edf435a227df2b2898d3f6ea1ff16e5d4d0d4ec0cf593271",
+          "size": 10
+        }
+      ],
+      "recorded_at": "2026-12-27T01:50:09.885+00:00"
+    },
+    {
+      "seq": 31,
+      "event_id": "step-01a2b530e46a71e8ba6db93879622373:started",
+      "kind": "step.started",
+      "run_id": "run-01a2b530b6c37135a58779b8a899ca79",
+      "task_id": "task-01a2b530b6c37135a58779b97672f95f",
+      "attempt_id": "att-01a2b530b6c37135a58779ba72620ee8",
+      "step_id": "step-01a2b530e46a71e8ba6db93879622373",
+      "payload": {
+        "intent": {
+          "apply_tree": "b9614e6b5e2a6901590131a262cd08d26b93978f",
+          "crates": 619,
+          "expected_commit": "1f060ef7cb21ad91339d9e0a828315a750c50f26",
+          "parent": "9f319ac677a9ea53a168f9972d7a78571986d230",
+          "ref": "refs/dele/candidates/run-01a2b530b6c37135a58779b8a899ca79",
+          "timestamp": 1798336210,
+          "tree": "a5c3c8e61da7d24d760a9874119dd51d4728e1b7"
+        },
+        "step": "commit"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:50:10.129+00:00"
+    },
+    {
+      "seq": 32,
+      "event_id": "step-01a2b530e46a71e8ba6db93879622373:finished",
+      "kind": "step.finished",
+      "run_id": "run-01a2b530b6c37135a58779b8a899ca79",
+      "task_id": "task-01a2b530b6c37135a58779b97672f95f",
+      "attempt_id": "att-01a2b530b6c37135a58779ba72620ee8",
+      "step_id": "step-01a2b530e46a71e8ba6db93879622373",
+      "payload": {
+        "status": "succeeded",
+        "summary": {
+          "commit": "1f060ef7cb21ad91339d9e0a828315a750c50f26",
+          "ref": "refs/dele/candidates/run-01a2b530b6c37135a58779b8a899ca79",
+          "tree": "a5c3c8e61da7d24d760a9874119dd51d4728e1b7"
+        }
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:50:10.312+00:00"
+    },
+    {
+      "seq": 33,
+      "event_id": "step-01a2b530e58977adbd81afd506e4919c:started",
+      "kind": "step.started",
+      "run_id": "run-01a2b530b6c37135a58779b8a899ca79",
+      "task_id": "task-01a2b530b6c37135a58779b97672f95f",
+      "attempt_id": "att-01a2b530b6c37135a58779ba72620ee8",
+      "step_id": "step-01a2b530e58977adbd81afd506e4919c",
+      "payload": {
+        "intent": {
+          "path": "w/step-01a2b530b6d776809fc00965cb33f57e"
+        },
+        "step": "cleanup"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:50:10.313+00:00"
+    },
+    {
+      "seq": 34,
+      "event_id": "step-01a2b530e58977adbd81afd506e4919c:finished",
+      "kind": "step.finished",
+      "run_id": "run-01a2b530b6c37135a58779b8a899ca79",
+      "task_id": "task-01a2b530b6c37135a58779b97672f95f",
+      "attempt_id": "att-01a2b530b6c37135a58779ba72620ee8",
+      "step_id": "step-01a2b530e58977adbd81afd506e4919c",
+      "payload": {
+        "status": "succeeded",
+        "summary": {}
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:50:10.565+00:00"
+    },
+    {
+      "seq": 35,
+      "event_id": "step-01a2b530e6b776a584d001e90a99a41d:started",
+      "kind": "step.started",
+      "run_id": "run-01a2b530b6c37135a58779b8a899ca79",
+      "task_id": "task-01a2b530b6c37135a58779b97672f95f",
+      "attempt_id": "att-01a2b530b6c37135a58779ba72620ee8",
+      "step_id": "step-01a2b530e6b776a584d001e90a99a41d",
+      "payload": {
+        "intent": {
+          "outcome": "passed"
+        },
+        "step": "report"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:50:10.615+00:00"
+    },
+    {
+      "seq": 36,
+      "event_id": "step-01a2b530e6b776a584d001e90a99a41d:finished",
+      "kind": "step.finished",
+      "run_id": "run-01a2b530b6c37135a58779b8a899ca79",
+      "task_id": "task-01a2b530b6c37135a58779b97672f95f",
+      "attempt_id": "att-01a2b530b6c37135a58779ba72620ee8",
+      "step_id": "step-01a2b530e6b776a584d001e90a99a41d",
+      "payload": {
+        "status": "succeeded",
+        "summary": {
+          "report": "2f4924a169e28293579cc779d24923a490413bcae2dba69aac53be302bf3f74f"
+        }
+      },
+      "artifacts": [
+        {
+          "name": "report.md",
+          "sha256": "2f4924a169e28293579cc779d24923a490413bcae2dba69aac53be302bf3f74f",
+          "size": 6733
+        }
+      ],
+      "recorded_at": "2026-12-27T01:50:10.622+00:00"
+    },
+    {
+      "seq": 37,
+      "event_id": "att-01a2b530b6c37135a58779ba72620ee8:finished",
+      "kind": "attempt.finished",
+      "run_id": "run-01a2b530b6c37135a58779b8a899ca79",
+      "task_id": "task-01a2b530b6c37135a58779b97672f95f",
+      "attempt_id": "att-01a2b530b6c37135a58779ba72620ee8",
+      "step_id": null,
+      "payload": {
+        "detail": "評価を通過し、候補の保存を確認しました",
+        "outcome": "passed",
+        "reason": null
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:50:10.623+00:00"
+    },
+    {
+      "seq": 38,
+      "event_id": "task-01a2b530b6c37135a58779b97672f95f:passed",
+      "kind": "task.passed",
+      "run_id": "run-01a2b530b6c37135a58779b8a899ca79",
+      "task_id": "task-01a2b530b6c37135a58779b97672f95f",
+      "attempt_id": null,
+      "step_id": null,
+      "payload": {},
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:50:10.644+00:00"
+    },
+    {
+      "seq": 39,
+      "event_id": "run-01a2b530b6c37135a58779b8a899ca79:completed",
+      "kind": "run.completed",
+      "run_id": "run-01a2b530b6c37135a58779b8a899ca79",
+      "task_id": null,
+      "attempt_id": null,
+      "step_id": null,
+      "payload": {},
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:50:10.645+00:00"
+    },
+    {
+      "seq": 40,
+      "event_id": "run-01a2b530e76c7760ab94d2378f28cc33:started",
+      "kind": "run.started",
+      "run_id": "run-01a2b530e76c7760ab94d2378f28cc33",
+      "task_id": null,
+      "attempt_id": null,
+      "step_id": null,
+      "payload": {
+        "base_commit": "9f319ac677a9ea53a168f9972d7a78571986d230",
+        "dele_version": "0.6.1",
+        "evaluator_commit": "3c538e6995500677c7b6468f61f1369332a2996e",
+        "roadmap": "versions/roadmap/roadmap-v110.1-v111.0.md"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:50:10.796+00:00"
+    },
+    {
+      "seq": 41,
+      "event_id": "task-01a2b530e76c7760ab94d2380abd3ae2:added",
+      "kind": "task.added",
+      "run_id": "run-01a2b530e76c7760ab94d2378f28cc33",
+      "task_id": "task-01a2b530e76c7760ab94d2380abd3ae2",
+      "attempt_id": null,
+      "step_id": null,
+      "payload": {
+        "key": "favnir/v110.1.0",
+        "title": "v110.1.0 — 参照 0 件の依存の削除"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:50:10.799+00:00"
+    },
+    {
+      "seq": 42,
+      "event_id": "task-01a2b530e76c7760ab94d2380abd3ae2:started:1",
+      "kind": "task.started",
+      "run_id": "run-01a2b530e76c7760ab94d2378f28cc33",
+      "task_id": "task-01a2b530e76c7760ab94d2380abd3ae2",
+      "attempt_id": null,
+      "step_id": null,
+      "payload": {},
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:50:10.802+00:00"
+    },
+    {
+      "seq": 43,
+      "event_id": "att-01a2b530e76c7760ab94d239cc98a787:started",
+      "kind": "attempt.started",
+      "run_id": "run-01a2b530e76c7760ab94d2378f28cc33",
+      "task_id": "task-01a2b530e76c7760ab94d2380abd3ae2",
+      "attempt_id": "att-01a2b530e76c7760ab94d239cc98a787",
+      "step_id": null,
+      "payload": {
+        "number": 1
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:50:10.804+00:00"
+    },
+    {
+      "seq": 44,
+      "event_id": "step-01a2b530e77576e9ba46793792b5245e:started",
+      "kind": "step.started",
+      "run_id": "run-01a2b530e76c7760ab94d2378f28cc33",
+      "task_id": "task-01a2b530e76c7760ab94d2380abd3ae2",
+      "attempt_id": "att-01a2b530e76c7760ab94d239cc98a787",
+      "step_id": "step-01a2b530e77576e9ba46793792b5245e",
+      "payload": {
+        "intent": {
+          "base_commit": "9f319ac677a9ea53a168f9972d7a78571986d230",
+          "path": "w/step-01a2b530e77576e9ba46793792b5245e"
+        },
+        "step": "worktree"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:50:10.805+00:00"
+    },
+    {
+      "seq": 45,
+      "event_id": "step-01a2b530e77576e9ba46793792b5245e:finished",
+      "kind": "step.finished",
+      "run_id": "run-01a2b530e76c7760ab94d2378f28cc33",
+      "task_id": "task-01a2b530e76c7760ab94d2380abd3ae2",
+      "attempt_id": "att-01a2b530e76c7760ab94d239cc98a787",
+      "step_id": "step-01a2b530e77576e9ba46793792b5245e",
+      "payload": {
+        "status": "succeeded",
+        "summary": {
+          "owner": "27:1871928/27:1482752",
+          "path": "w/step-01a2b530e77576e9ba46793792b5245e"
+        }
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:50:13.056+00:00"
+    },
+    {
+      "seq": 46,
+      "event_id": "step-01a2b530f0447012b00b124312f1724c:started",
+      "kind": "step.started",
+      "run_id": "run-01a2b530e76c7760ab94d2378f28cc33",
+      "task_id": "task-01a2b530e76c7760ab94d2380abd3ae2",
+      "attempt_id": "att-01a2b530e76c7760ab94d239cc98a787",
+      "step_id": "step-01a2b530f0447012b00b124312f1724c",
+      "payload": {
+        "intent": {
+          "request": "c77a1e839950496412cde78d70e7affb3e8a67cbf7584e61fb4f8ab5ed2afd82",
+          "timeout_seconds": 1.0,
+          "worker": "fake/timeout"
+        },
+        "step": "worker"
+      },
+      "artifacts": [
+        {
+          "name": "worker-request.json",
+          "sha256": "c77a1e839950496412cde78d70e7affb3e8a67cbf7584e61fb4f8ab5ed2afd82",
+          "size": 1035
+        }
+      ],
+      "recorded_at": "2026-12-27T01:50:13.060+00:00"
+    },
+    {
+      "seq": 47,
+      "event_id": "step-01a2b530f0447012b00b124312f1724c:finished",
+      "kind": "step.finished",
+      "run_id": "run-01a2b530e76c7760ab94d2378f28cc33",
+      "task_id": "task-01a2b530e76c7760ab94d2380abd3ae2",
+      "attempt_id": "att-01a2b530e76c7760ab94d239cc98a787",
+      "step_id": "step-01a2b530f0447012b00b124312f1724c",
+      "payload": {
+        "status": "failed",
+        "summary": {
+          "detail": "Worker の応答が時間切れになりました",
+          "reason": "timeout",
+          "worker": "fake/timeout"
+        }
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:50:14.065+00:00"
+    },
+    {
+      "seq": 48,
+      "event_id": "step-01a2b530f43776da82128e48012aefa5:started",
+      "kind": "step.started",
+      "run_id": "run-01a2b530e76c7760ab94d2378f28cc33",
+      "task_id": "task-01a2b530e76c7760ab94d2380abd3ae2",
+      "attempt_id": "att-01a2b530e76c7760ab94d239cc98a787",
+      "step_id": "step-01a2b530f43776da82128e48012aefa5",
+      "payload": {
+        "intent": {
+          "path": "w/step-01a2b530e77576e9ba46793792b5245e"
+        },
+        "step": "cleanup"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:50:14.071+00:00"
+    },
+    {
+      "seq": 49,
+      "event_id": "step-01a2b530f43776da82128e48012aefa5:finished",
+      "kind": "step.finished",
+      "run_id": "run-01a2b530e76c7760ab94d2378f28cc33",
+      "task_id": "task-01a2b530e76c7760ab94d2380abd3ae2",
+      "attempt_id": "att-01a2b530e76c7760ab94d239cc98a787",
+      "step_id": "step-01a2b530f43776da82128e48012aefa5",
+      "payload": {
+        "status": "succeeded",
+        "summary": {}
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:50:14.368+00:00"
+    },
+    {
+      "seq": 50,
+      "event_id": "step-01a2b530f5677762901581825610e146:started",
+      "kind": "step.started",
+      "run_id": "run-01a2b530e76c7760ab94d2378f28cc33",
+      "task_id": "task-01a2b530e76c7760ab94d2380abd3ae2",
+      "attempt_id": "att-01a2b530e76c7760ab94d239cc98a787",
+      "step_id": "step-01a2b530f5677762901581825610e146",
+      "payload": {
+        "intent": {
+          "outcome": "failed"
+        },
+        "step": "report"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:50:14.375+00:00"
+    },
+    {
+      "seq": 51,
+      "event_id": "step-01a2b530f5677762901581825610e146:finished",
+      "kind": "step.finished",
+      "run_id": "run-01a2b530e76c7760ab94d2378f28cc33",
+      "task_id": "task-01a2b530e76c7760ab94d2380abd3ae2",
+      "attempt_id": "att-01a2b530e76c7760ab94d239cc98a787",
+      "step_id": "step-01a2b530f5677762901581825610e146",
+      "payload": {
+        "status": "succeeded",
+        "summary": {
+          "report": "37b022b982957b685977817cc60ceaf4ed72f840b5f4345d5c05e5787332f187"
+        }
+      },
+      "artifacts": [
+        {
+          "name": "report.md",
+          "sha256": "37b022b982957b685977817cc60ceaf4ed72f840b5f4345d5c05e5787332f187",
+          "size": 1720
+        }
+      ],
+      "recorded_at": "2026-12-27T01:50:14.397+00:00"
+    },
+    {
+      "seq": 52,
+      "event_id": "att-01a2b530e76c7760ab94d239cc98a787:finished",
+      "kind": "attempt.finished",
+      "run_id": "run-01a2b530e76c7760ab94d2378f28cc33",
+      "task_id": "task-01a2b530e76c7760ab94d2380abd3ae2",
+      "attempt_id": "att-01a2b530e76c7760ab94d239cc98a787",
+      "step_id": null,
+      "payload": {
+        "detail": "Worker の応答が時間切れになりました",
+        "outcome": "failed",
+        "reason": "timeout"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:50:14.398+00:00"
+    },
+    {
+      "seq": 53,
+      "event_id": "run-01a2b530e76c7760ab94d2378f28cc33:stopped:1",
+      "kind": "run.stopped",
+      "run_id": "run-01a2b530e76c7760ab94d2378f28cc33",
+      "task_id": null,
+      "attempt_id": null,
+      "step_id": null,
+      "payload": {
+        "detail": "Worker の応答が時間切れになりました",
+        "reason": "manual"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-27T01:50:14.399+00:00"
+    }
+  ]
+}

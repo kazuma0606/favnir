@@ -195,10 +195,25 @@ uv run dele --state-dir ../../dele-state state verify
 終了コードは成功が 0、`verify` で見つかった食い違いが 1、引数・設定・置き場の誤りが 2、ロックの競合や読み書きの失敗などが 3、Ctrl+C が 130。
 実行やタスクの登録は `dele run` が行う。詳細は [ADR-005](../docs/dele/adr/005-state-store.md) と [v0.4.0 の仕様](../docs/dele/versions/v0.4.0/spec.md) を参照。
 
+### 画面から履歴を読む
+
+```bash
+uv run --locked dele --state-dir ../../dele-state state events --json
+uv run --locked dele --state-dir ../../dele-state state events --json --after 16
+uv run --locked dele --state-dir ../../dele-state state artifact "$sha256"
+```
+
+- `events`（`dele.state.events/1`）は指定した `seq` より後に確定したイベントを昇順で返す。初回は全件。次からは画面で処理した末尾を `--after` に渡す。`show` と同じく書き手のロックは取らない
+- `artifact` は `artifacts[].sha256` を受け取り、確定した参照・サイズ・SHA-256 を確かめて元のバイト列を標準出力へ書く。Worker の指示は `step.started`、返答とパッチは `step.finished` に付く
+- 実行中のゲートは `eval` の出力先の `progress.json` に表示する。候補も変更できるので合否の根拠に使わない
+
+[画面ごとの項目と読み取り手順](../docs/dele/measurements/2026-12-27-observation.md)・[合格と不合格のイベント見本](../docs/dele/measurements/data/2026-12-27-state-events.json)
+
 ## Worker と候補の準備（Python）
 
 `dele.worker` の `Worker` を実装すると推論先を差し替えられる。渡すのは `WorkerRequest` と制限時間だけで、応答の本文は UTF-8 の unified diff として扱う。
 実装済みの `FakeWorker` は固定パッチと異常時の動作を返す。モデルの起動やネットワークは不要。
+文脈に使ったファイルは `WorkerRequest.files` にリポジトリ相対名のタプルで渡す。時間切れで部分応答があれば、受信済みの `WorkerResponse` を `response` として `raise WorkerTimeout(partial=response)` で知らせる。制御側は受信済みの本文を記録し、適用を中止する。
 
 ```python
 from dele.worker import FakeWorker, Message, WorkerRequest

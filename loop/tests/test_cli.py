@@ -118,7 +118,7 @@ def test_version(isolated_env: dict[str, str], tmp_path: Path) -> None:
     result = run_dele(["--version"], env=isolated_env, cwd=tmp_path)
 
     assert result.returncode == 0
-    assert text(result.stdout).strip() == "dele 0.6.0"
+    assert text(result.stdout).strip() == "dele 0.6.1"
 
 
 def test_no_command_prints_help_without_reading_config(isolated_env: dict[str, str], tmp_path: Path) -> None:
@@ -191,7 +191,7 @@ def test_config_show_json(isolated_env: dict[str, str], tmp_path: Path) -> None:
     assert result.returncode == 0, text(result.stderr)
     fields = json.loads(text(result.stdout))
     assert set(fields) == {"version", "python", "state_dir", "state_dir_source", "config_file", "repo_root", "git_dirs"}
-    assert fields["version"] == "0.6.0"
+    assert fields["version"] == "0.6.1"
     assert fields["python"] == platform.python_version()
     assert Path(fields["state_dir"]) == state.resolve()
     assert fields["state_dir_source"] == "cli"
@@ -495,10 +495,10 @@ def test_eval_result_that_cannot_be_written_exits_with_3(
 
     assert code == 3
     assert "OSError: 書けない" in capsys.readouterr().err
-    assert out_files(eval_setup) == []
+    assert out_files(eval_setup) == ["progress.json"]
 
 
-def test_eval_interrupt_while_writing_the_result_writes_nothing(
+def test_eval_interrupt_while_writing_the_result_leaves_only_progress(
     eval_setup: EvalSetup, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def interrupt(_original: Replace, _src: PathArg, _dst: PathArg) -> None:
@@ -510,7 +510,7 @@ def test_eval_interrupt_while_writing_the_result_writes_nothing(
 
     assert code == 130
     assert capsys.readouterr().err == "dele: 中断しました（実行中のプロセスは止めました。結果は書いていません）\n"
-    assert out_files(eval_setup) == []
+    assert out_files(eval_setup) == ["progress.json"]
 
 
 def test_eval_interrupt_right_after_writing_says_the_result_is_written(
@@ -527,7 +527,7 @@ def test_eval_interrupt_right_after_writing_says_the_result_is_written(
     assert code == 130
     result_path = eval_setup.out / "result.json"
     assert capsys.readouterr().err == f"dele: 中断しました（結果は {result_path} に書き終えています）\n"
-    assert out_files(eval_setup) == ["result.json"]
+    assert out_files(eval_setup) == ["progress.json", "result.json"]
 
 
 @pytest.mark.parametrize(

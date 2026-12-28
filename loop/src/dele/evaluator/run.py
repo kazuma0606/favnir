@@ -40,6 +40,7 @@ from dele.evaluator.metrics import (
 from dele.evaluator.model import ALL_GATES, EvalResult, GateId, GateResult, GateStatus, JsonObject, JsonValue, Verdict
 from dele.evaluator.parsing import cargo_test_binaries
 from dele.evaluator.process import Redactor, capture
+from dele.evaluator.progress import GateProgress
 from dele.evaluator.workspace import (
     CandidateGit,
     GitError,
@@ -248,9 +249,28 @@ def evaluate(request: EvalRequest, context: EvalContext) -> EvalResult:
             metrics["clean_build_seconds"], metrics["clean_build_target_bytes"] = clean
 
     results: dict[GateId, GateResult] = {}
+    progress = GateProgress(request.out_dir, run_id, request.gates)
+
+    def run_gate(gate: GateId) -> None:
+        progress.start(gate)
+        try:
+            if gate == GateId.G8:
+                try:
+                    results[gate] = _hygiene_gate(session, candidate_git, before, before_error)
+                except Exception as error:
+                    results[gate] = gate_result(
+                        gate, GateStatus.ERROR, (), reason=f"評価器の例外: {type(error).__name__}: {error}",
+                        details={"covered": _covered(request)},
+                    )
+            else:
+                results[gate] = _run_gate(gate, session, results)
+        finally:
+            result = results.get(gate)
+            progress.finish(gate, result.status if result else None)
+
     for gate in _BEFORE_REBUILD:
         if gate in request.gates:
-            results[gate] = _run_gate(gate, session, results)
+            run_gate(gate)
     if request.rebuilds > 0:
         g1 = results.get(GateId.G1)
         if g1 is not None and g1.status is GateStatus.PASS:
@@ -258,18 +278,9 @@ def evaluate(request: EvalRequest, context: EvalContext) -> EvalResult:
         else:
             metrics["rebuild_seconds"] = samples_json([], ["G1 が合格していないので測りません"])
     if GateId.G7 in request.gates:
-        results[GateId.G7] = _run_gate(GateId.G7, session, results)
+        run_gate(GateId.G7)
     if GateId.G8 in request.gates:
-        try:
-            results[GateId.G8] = _hygiene_gate(session, candidate_git, before, before_error)
-        except Exception as error:  # ゲートの関数と同じく、評価器の不具合でもほかのゲートの結果を残す
-            results[GateId.G8] = gate_result(
-                GateId.G8,
-                GateStatus.ERROR,
-                (),
-                reason=f"評価器の例外: {type(error).__name__}: {error}",
-                details={"covered": _covered(request)},
-            )
+        run_gate(GateId.G8)
 
     g3 = results.get(GateId.G3)
     g1 = results.get(GateId.G1)

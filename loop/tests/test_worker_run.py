@@ -17,12 +17,12 @@ from dele.state import machine
 from dele.state.location import default_state_context
 from dele.state.machine import make_event, task_by_key
 from dele.state.model import (
-    AttemptState, EventKind as K, FailReason, Ids, StepKind as S, StepState as Status, TransitionError, new_id,
+    ArtifactRef, AttemptState, EventKind as K, FailReason, Ids, StepKind as S, StepState as Status, TransitionError, new_id,
 )
-from dele.state.store import StateWriter, WriterHooks, read_state, verify
+from dele.state.store import StateWriter, WriterHooks, read_events, read_state, verify
 from dele.textio import child_env
 from dele.worker import (
-    FakeWorker, Message, PreparationFailure, PreparedCandidate, WorkerError, WorkerRequest, WorkerResponse,
+    FakeWorker, Message, PreparationFailure, PreparedCandidate, WorkerError, WorkerRequest, WorkerResponse, WorkerTimeout,
     prepare_candidate,
 )
 
@@ -52,7 +52,7 @@ def test_request_committed_before_inference_and_tree_from_patch_survives_cleanup
     tmp_path: Path, git_helper: GitHelper,
 ) -> None:
     env = setup(tmp_path, git_helper)
-    large = replace(REQUEST, messages=(Message("user", "文脈" * 25000),))
+    large = replace(REQUEST, messages=(Message("user", "文脈" * 25000),), files=("docs/資料.md", "fav/src/main.rs"))
     response = Good().generate(large, timeout_seconds=2)
 
     class Observing:
@@ -66,6 +66,11 @@ def test_request_committed_before_inference_and_tree_from_patch_survives_cleanup
             assert calling.intent["worker"] == self.name and calling.intent["timeout_seconds"] == 2
             data = writer.artifacts.path_of(str(calling.intent["request"])).read_bytes()
             assert json.loads(data)["messages"][0]["content"] == large.messages[0].content
+            assert json.loads(data)["files"] == list(large.files)
+            latest = read_events(env.location)[1][-1]
+            assert latest.kind == K.STEP_STARTED and latest.step_id == calling.step_id
+            assert [a.name for a in latest.artifacts] == ["worker-request.json"]
+            assert latest.artifacts[0].sha256 == calling.intent["request"]
             return response
 
     with StateWriter.open(env.location, CONTEXT) as writer:
@@ -77,6 +82,9 @@ def test_request_committed_before_inference_and_tree_from_patch_survives_cleanup
             assert writer.artifacts.check(result.patch).read_bytes() == PATCH
             created, worker, applied = read_state(env.location).steps.values()
             assert worker.summary and applied.summary == {"tree": result.tree}
+            assert worker.summary["worker"] == "observing" and worker.summary["model_id"] == "local"
+            assert worker.summary["input_tokens"] == 132 and worker.summary["output_tokens"] == 23
+            assert [r.name for r in writer.event_artifacts(worker.seq)] == ["worker-response.json", "candidate.patch"]
             assert worker.summary["patch"] == applied.intent["patch"] == result.patch.sha256
             data = writer.artifacts.path_of(str(worker.summary["response"])).read_bytes()
             assert json.loads(data)["duration_ns"] == 500
@@ -127,6 +135,16 @@ def test_failure_survives_reopening_and_another_attempt_uses_a_fresh_tree(
         steps = list(writer.model.steps.values())
         middle = [] if reason == FailReason.TIMEOUT else [S.APPLY]
         assert [s.kind for s in steps] == [S.WORKTREE, S.WORKER, *middle, S.CLEANUP]
+        worker = steps[1]
+        assert worker.summary and worker.summary["worker"] == f"fake/{scenario}"
+        assert "model_id" not in worker.summary
+        assert "input_tokens" not in worker.summary and "output_tokens" not in worker.summary
+        refs = writer.event_artifacts(worker.seq)
+        if scenario == "timeout":
+            assert not refs and "response" not in worker.summary
+        else:
+            response, patch = refs
+            assert json.loads(writer.artifacts.check(response).read_bytes())["text"].encode() == writer.artifacts.check(patch).read_bytes()
         failed = steps[-2]
         assert failed.state == Status.FAILED and failed.summary and failed.summary["reason"] == reason
         assert writer.model.attempts["att-1"].reason == reason
@@ -212,7 +230,7 @@ def test_inference_error_cleanup_and_no_private_detail_in_event(tmp_path: Path, 
             pytest.fail("推論できなかったのに候補を返した")
     created, failed, cleaned = read_state(env.location).steps.values()
     assert failed.kind == S.WORKER and failed.state == Status.ERROR
-    assert failed.summary == {"error": "WorkerError"}
+    assert failed.summary == {"error": "WorkerError", "worker": "unavailable", "model_id": "local"}
     assert cleaned.kind == S.CLEANUP and cleaned.state == Status.SUCCEEDED
     assert not (env.location.path / str(created.intent["path"])).exists()
 
@@ -294,3 +312,61 @@ def test_unfinished_consumer_step_does_not_silently_remove_candidate(tmp_path: P
     last = read_state(env.location).latest_step("att-1")
     assert last and last.kind == S.PRECHECK and last.state == Status.OPEN
     assert any((env.location.path / "w").iterdir())
+
+
+def test_timeout_records_only_received_text_and_known_counts(tmp_path: Path, git_helper: GitHelper) -> None:
+    partial = WorkerResponse("返答の途中\r\n--- a/fav/", input_tokens=0, output_tokens=7)
+
+    class Slow:
+        name = "local/stream"
+
+        def generate(self, request: WorkerRequest, *, timeout_seconds: float) -> WorkerResponse:
+            raise WorkerTimeout("非公開の通信エラー", partial=partial)
+
+    env = setup(tmp_path, git_helper)
+    with StateWriter.open(env.location, CONTEXT) as writer:
+        start(writer, env.base)
+        with prepare_candidate(writer, "att-1", Slow(), REQUEST, timeout_seconds=1, evaluator=env.evaluator) as result:
+            assert isinstance(result, PreparationFailure) and result.reason == FailReason.TIMEOUT and result.patch is None
+        created, worker, cleanup = writer.model.steps.values()
+        assert created.kind == S.WORKTREE and cleanup.kind == S.CLEANUP
+        assert worker.kind == S.WORKER and worker.state == Status.FAILED and worker.summary
+        assert worker.summary["partial"] is True and worker.summary["input_tokens"] == 0
+        assert worker.summary["output_tokens"] == 7 and "patch" not in worker.summary
+        assert "非公開" not in str(worker.summary)
+        response, = writer.event_artifacts(worker.seq)
+        assert response.name == "worker-response.json" and worker.summary["response"] == response.sha256
+        data = writer.artifacts.check(response).read_bytes()
+        assert json.loads(data)["text"] == partial.text and "非公開".encode() not in data
+    assert verify(env.location).ok
+
+
+def test_response_remains_readable_when_patch_storage_fails(
+    tmp_path: Path, git_helper: GitHelper, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env = setup(tmp_path, git_helper)
+    with StateWriter.open(env.location, CONTEXT) as writer:
+        start(writer, env.base)
+        save = writer.artifacts.put_bytes
+
+        def fail_patch(data: bytes, name: str) -> ArtifactRef:
+            if name == "candidate.patch":
+                raise OSError("非公開の保存先")
+            return save(data, name)
+
+        monkeypatch.setattr(writer.artifacts, "put_bytes", fail_patch)
+        with pytest.raises(OSError, match="非公開の保存先"), prepare_candidate(
+            writer, "att-1", Good(), REQUEST, timeout_seconds=1, evaluator=env.evaluator,
+        ):
+            pytest.fail("パッチを書けていない")
+        _, worker, cleanup = writer.model.steps.values()
+        assert worker.kind == S.WORKER and worker.state == Status.ERROR
+        assert cleanup.kind == S.CLEANUP and cleanup.state == Status.SUCCEEDED
+        response, = writer.event_artifacts(worker.seq)
+        assert worker.summary == {
+            "worker": "test", "model_id": REQUEST.model_id, "error": "OSError",
+            "response": response.sha256, "input_tokens": 132, "output_tokens": 23,
+        }
+        assert response.name == "worker-response.json"
+        assert json.loads(writer.artifacts.check(response).read_bytes())["text"].encode() == PATCH
+    assert verify(env.location).ok

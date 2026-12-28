@@ -39,13 +39,16 @@ def record_step(
     except Exception as error:
         # 例外の本文には絶対パスや Worker の入力が含まれ得る。詳細は呼び出し側に例外で返す。
         summary: JsonObject = {"error": type(error).__name__}
-        if kind == StepKind.PRECHECK:
+        if kind == StepKind.WORKER:
+            # 応答を確定した後でパッチの保存が失敗しても、受信済みの内容は残す。
+            summary.update(result.summary)
+        elif kind == StepKind.PRECHECK:
             summary = {"detail": type(error).__name__}
         elif kind == StepKind.EVALUATE:
             summary["verdict"] = "error"
         writer.append(make_event(writer.model, EventKind.STEP_FINISHED, ids, {
             "status": StepState.ERROR.value, "summary": summary,
-        }))
+        }, result.artifacts if kind == StepKind.WORKER else ()))
         raise
     # 確定の失敗を作用の失敗として再度記録しない。中断（BaseException）時も open のままにする。
     writer.append(make_event(writer.model, EventKind.STEP_FINISHED, ids, {

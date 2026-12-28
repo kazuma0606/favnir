@@ -21,7 +21,10 @@ from dele.state.lock import WriterLock
 from dele.state.machine import (
     AttemptRecord, Changes, NoteRecord, Record, RunRecord, StateCorrupt, StateModel, StepRecord, TaskRecord,
 )
-from dele.state.model import ArtifactRef, Event, EventConflict, EventKind, StoredEvent, canonical_json, validate_event
+from dele.state.model import (
+    MAX_ARTIFACT_SIZE, ArtifactRef, Event, EventConflict, EventError, EventKind, StoredEvent,
+    canonical_json, validate_digest, validate_event, validate_name,
+)
 
 _SCHEMA = (
     "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT",
@@ -210,12 +213,16 @@ def _refs(db: sqlite3.Connection, seq: int) -> tuple[ArtifactRef, ...]:
     ))
 
 
-def _events(db: sqlite3.Connection) -> Iterator[StoredEvent]:
+def _events(db: sqlite3.Connection, *, after: int | None = None) -> Iterator[StoredEvent]:
     # 2 つのカーソルを同じ読み取りトランザクションで順に進め、イベントごとの問い合わせを避ける。
-    refs = iter(db.execute("SELECT seq,position,sha256,size,name FROM event_artifacts ORDER BY seq,position"))
+    where = "" if after is None else " WHERE seq > ?"
+    params = () if after is None else (after,)
+    refs = iter(db.execute(
+        "SELECT seq,position,sha256,size,name FROM event_artifacts" + where + " ORDER BY seq,position", params,
+    ))
     ref = next(refs, None)
     for seq, eid, kind, rid, tid, aid, sid, raw, when in db.execute(
-        "SELECT seq,event_id,kind,run_id,task_id,attempt_id,step_id,payload,recorded_at FROM events ORDER BY seq"
+        "SELECT seq,event_id,kind,run_id,task_id,attempt_id,step_id,payload,recorded_at FROM events" + where + " ORDER BY seq", params,
     ):
         items: list[ArtifactRef] = []
         while ref is not None and ref[0] <= seq:
@@ -253,6 +260,46 @@ def read_state(location: StateLocation) -> StateModel:
     with _snapshot(location) as db:
         _check_db(db, location)
         return machine.replay(_events(db))
+
+
+def read_events(location: StateLocation, *, after: int = 0) -> tuple[int | None, list[StoredEvent]]:
+    """同じ確定時点の末尾と差分を返す。過去のイベントの再生や写しの検査は行わない。"""
+    if not 0 <= after < 2**63:
+        raise ConfigError("seq の範囲が不正です")
+    with _snapshot(location) as db:
+        _check_db(db, location)
+        last: int | None = db.execute("SELECT max(seq) FROM events").fetchone()[0]
+        events: list[StoredEvent] = []
+        for event in _events(db, after=after):
+            try:
+                validate_event(event, rules=None)
+            except ValueError as error:
+                raise StateCorrupt(event.seq, str(error)) from error
+            events.append(event)
+    return last, events
+
+
+def read_artifact_ref(location: StateLocation, digest: str) -> ArtifactRef:
+    """配置済みでもイベントの確定前や参照のない成果物は公開しない。"""
+    try:
+        validate_digest(digest)
+    except EventError as error:
+        raise ConfigError(str(error)) from error
+    with _snapshot(location) as db:
+        _check_db(db, location)
+        row = db.execute(
+            "SELECT seq,size,name FROM event_artifacts JOIN events USING(seq) WHERE sha256=? LIMIT 1", (digest,),
+        ).fetchone()
+    if row is None:
+        raise ArtifactMissing("確定したイベントにこの成果物の参照がありません")
+    seq, size, name = row
+    try:
+        validate_name(name)
+    except EventError as error:
+        raise StateCorrupt(seq, str(error)) from error
+    if not 0 <= size <= MAX_ARTIFACT_SIZE:
+        raise StateCorrupt(seq, "成果物の大きさが不正です")
+    return ArtifactRef(digest, size, name)
 
 
 class StateWriter:

@@ -1,7 +1,7 @@
 """推論の入出力と保存形式。"""
 
 import json
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 import pytest
 from worker_support import REQUEST
@@ -15,7 +15,7 @@ def test_request_keeps_context_in_order_and_options() -> None:
     assert json.loads(data) == {
         "role": "実装", "model_id": "local",
         "messages": [{"role": "system", "content": "規則"}, {"role": "user", "content": "変更\n"}],
-        "num_ctx": 32768, "max_tokens": 2048, "temperature": 0.0, "seed": 1,
+        "num_ctx": 32768, "max_tokens": 2048, "temperature": 0.0, "seed": 1, "files": [],
     }
 
 
@@ -50,3 +50,19 @@ def test_rejects_unusable_context_and_metrics() -> None:
 def test_timeout_must_have_a_positive_finite_duration(bad: float) -> None:
     with pytest.raises(ValueError, match="制限時間"):
         validate_timeout(bad)
+
+
+@pytest.mark.parametrize("path", ["/etc/file", "../private", "dir/../file", "C:/data/file", r"\\host\file", "a\nb", ""])
+def test_context_files_must_be_repository_relative(path: str) -> None:
+    with pytest.raises(ValueError):
+        replace(REQUEST, files=(path,))
+
+
+def test_private_transport_fields_are_not_persisted(monkeypatch: pytest.MonkeyPatch) -> None:
+    @dataclass(frozen=True, slots=True)
+    class LocalResponse(WorkerResponse):
+        credential: str = "private-key"
+
+    monkeypatch.setenv("WORKER_TOKEN", "private-key")
+    assert b"private-key" not in artifact_bytes(REQUEST)
+    assert b"private-key" not in artifact_bytes(LocalResponse("response"))

@@ -2,6 +2,18 @@
 
 DELE のループ基盤（`loop/`）の変更履歴。favnir 本体の履歴はルートの [CHANGELOG.md](../CHANGELOG.md)。
 
+## [0.6.1] — 2026-12-27 — ループの観察
+
+### Added
+
+- [`dele state events --json` と `dele state artifact`](../docs/dele/measurements/2026-12-27-observation.md) を追加。確定した履歴の差分と成果物を読み取り専用で取得できる
+- 評価中にゲートの開始と終了を `progress.json` に書く。表示専用で、合否の判定には使わない
+
+### Changed
+
+- Worker の呼び出し前に確定する指示へ文脈に使ったファイルの一覧を追加。終了時に Worker 名と判明しているモデル名・入出力トークン数を記録し、時間切れ時にも受信済みの返答を保存できる
+- 状態ストアの形式は `dele.state/1` を維持。以前の記録も読み取れる
+
 ## [0.6.0] — 2026-12-22 — 一試行の実行と再開
 
 ### Added

@@ -64,7 +64,7 @@ class Control:
         if not marker or f"パッケージ数が {BASE_CRATES} より減る" not in section:
             raise ConfigError("基準に v110.1.0 のタスクまたは完了条件がありません")
         return WorkerRequest(
-            role="実装", model_id="fake", num_ctx=32768, max_tokens=8192, temperature=0.0, seed=1,
+            role="実装", model_id="fake", files=(ROADMAP,), num_ctx=32768, max_tokens=8192, temperature=0.0, seed=1,
             messages=(Message("system", "変更を unified diff で返す。ロードマップと各版の手順書は変更しない。"),
                       Message("user", f"{TITLE}\n\n{section}")),
         )

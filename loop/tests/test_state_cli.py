@@ -13,6 +13,7 @@ import pytest
 import dele.cli as cli
 from dele import __version__
 from dele.config import load_config
+from dele.evaluator.model import JsonObject
 from dele.state.location import FORMAT, default_state_context, open_location
 from dele.state.lock import WriterLock
 from dele.state.machine import make_event
@@ -156,3 +157,134 @@ def test_display_failure_keeps_init_and_verify_status(tmp_path: Path, monkeypatc
     with closing(sqlite3.connect(tmp_path / "state.db", autocommit=True)) as db:
         db.execute("UPDATE meta SET value='bad' WHERE key='store_id'")
     assert command(tmp_path, "verify") == 1
+
+
+def test_events_read_committed_suffix_with_open_writer(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    path = tmp_path / "履歴"
+    assert command(path, "events", "--json") == 2
+    assert not path.exists()
+    assert command(path, "init") == 0
+    capsys.readouterr()
+    ctx = default_state_context()
+    loc = open_location(load_config(state_dir=str(path), config_path=None), ctx)
+    assert command(path, "events", "--json") == 0
+    empty = json.loads(capsys.readouterr().out)
+    assert empty == {
+        "schema": "dele.state.events/1", "dele_version": __version__, "format": FORMAT, "store_id": loc.store_id,
+        "after": 0, "last_seq": None, "events": [],
+    }
+    payload: JsonObject = {"base_commit": "e" * 40, "roadmap": "版の計画", "dele_version": "0.4.0"}
+    with StateWriter.open(loc, ctx) as writer:
+        run = Ids("run-x")
+        task = Ids("run-x", "task-x")
+        writer.append(make_event(writer.model, K.RUN_STARTED, run, payload))
+        when = writer.model.last_recorded_at
+        assert command(path, "events", "--json") == 0
+        first = json.loads(capsys.readouterr().out)
+        assert first["events"] == [{
+            "seq": 1, "event_id": "run-x:started", "kind": "run.started", "run_id": "run-x",
+            "task_id": None, "attempt_id": None, "step_id": None, "payload": payload,
+            "artifacts": [], "recorded_at": when,
+        }]
+        refs = (writer.artifacts.put_bytes(b"abc", "z.txt"), writer.artifacts.put_bytes(b"", "a.txt"))
+        writer.append(make_event(writer.model, K.TASK_ADDED, task, {"key": "k", "title": "題"}, refs))
+        writer.append(make_event(writer.model, K.TASK_STARTED, task, {}))
+        with closing(sqlite3.connect(loc.database, autocommit=True)) as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("INSERT INTO events(event_id,kind,run_id,payload,recorded_at) VALUES('uncommitted','bad','x','{}','')")
+            assert command(path, "events", "--after", "1", "--json") == 0
+            tail = json.loads(capsys.readouterr().out)
+            assert tail["last_seq"] == 3 and tail["after"] == 1
+            assert [e["seq"] for e in tail["events"]] == [2, 3]
+            assert tail["events"][0]["artifacts"] == [
+                {"name": ref.name, "sha256": ref.sha256, "size": ref.size} for ref in refs
+            ]
+            assert tail["events"][1]["artifacts"] == []
+            db.execute("ROLLBACK")
+        assert command(path, "events", "--json", "--after", "0") == 0
+        assert json.loads(capsys.readouterr().out)["events"] == first["events"] + tail["events"]
+        for after in ("3", "999"):
+            assert command(path, "events", "--json", "--after", after) == 0
+            assert json.loads(capsys.readouterr().out) == {**empty, "after": int(after), "last_seq": 3}
+
+
+@pytest.mark.parametrize("value", ["-1", "1.5", "9223372036854775808"])
+def test_events_invalid_cursor_does_not_open_store(tmp_path: Path, value: str) -> None:
+    with pytest.raises(SystemExit) as error:
+        command(tmp_path / "missing", "events", "--json", "--after", value)
+    assert error.value.code == 2
+    assert not (tmp_path / "missing").exists()
+
+
+def test_events_after_does_not_decode_old_payloads(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert command(tmp_path, "init") == 0
+    capsys.readouterr()
+    with closing(sqlite3.connect(tmp_path / "state.db", autocommit=True)) as db:
+        db.execute("INSERT INTO events(event_id,kind,run_id,payload,recorded_at) VALUES('bad','bad','x','{}','')")
+    assert command(tmp_path, "events", "--json") == 3
+    assert capsys.readouterr().out == ""
+    assert command(tmp_path, "events", "--json", "--after", "1") == 0
+    assert json.loads(capsys.readouterr().out)["events"] == []
+
+
+def test_artifact_writes_only_verified_committed_bytes(
+    tmp_path: Path, capsysbinary: pytest.CaptureFixture[bytes],
+) -> None:
+    path = tmp_path / "記録"
+    assert command(path, "init") == 0
+    capsysbinary.readouterr()
+    ctx = default_state_context()
+    loc = open_location(load_config(state_dir=str(path), config_path=None), ctx)
+    with StateWriter.open(loc, ctx) as writer:
+        body = b"\x00\xff\r\n" + b"a" * (1024 * 1024 + 37)
+        ref = writer.artifacts.put_bytes(body, "binary")
+        empty = writer.artifacts.put_bytes(b"", "empty")
+        # 配置済みでも DB での確定前には公開しない。
+        assert command(path, "artifact", ref.sha256) == 3
+        error = capsysbinary.readouterr()
+        assert error.out == b"" and error.err
+        writer.append(make_event(writer.model, K.RUN_STARTED, Ids("run-x"),
+                                 {"base_commit": "a" * 40, "roadmap": "", "dele_version": "1"}, (empty, ref)))
+        assert command(path, "artifact", empty.sha256) == 0
+        assert capsysbinary.readouterr() == (b"", b"")
+        assert command(path, "artifact", ref.sha256) == 0
+        assert capsysbinary.readouterr() == (body, b"")
+        saved = writer.artifacts.path_of(ref.sha256)
+        for bad in (body[:-1], body[:-1] + b"b"):
+            saved.write_bytes(bad)
+            assert command(path, "artifact", ref.sha256) == 3
+            error = capsysbinary.readouterr()
+            assert error.out == b"" and error.err
+        saved.unlink()
+        assert command(path, "artifact", ref.sha256) == 3
+        assert capsysbinary.readouterr().out == b""
+
+
+def test_artifact_rejects_link_even_for_matching_bytes(tmp_path: Path, capsysbinary: pytest.CaptureFixture[bytes]) -> None:
+    path = tmp_path / "記録"
+    assert command(path, "init") == 0
+    capsysbinary.readouterr()
+    ctx = default_state_context()
+    loc = open_location(load_config(state_dir=str(path), config_path=None), ctx)
+    outside = tmp_path / "outside"
+    outside.write_bytes(b"matching")
+    with StateWriter.open(loc, ctx) as writer:
+        ref = writer.artifacts.put_file(outside, "source")
+        writer.append(make_event(writer.model, K.RUN_STARTED, Ids("run-x"),
+                                 {"base_commit": "a" * 40, "roadmap": "", "dele_version": "1"}, (ref,)))
+        saved = writer.artifacts.path_of(ref.sha256)
+        saved.unlink()
+        try:
+            saved.symlink_to(outside)
+        except OSError:
+            pytest.skip("シンボリックリンクを作成できない")
+        assert command(path, "artifact", ref.sha256) == 2
+        assert capsysbinary.readouterr().out == b"" and outside.read_bytes() == b"matching"
+
+
+@pytest.mark.parametrize("invalid", ["../file", "a" * 63, "A" * 64, "g" * 64])
+def test_artifact_rejects_non_digest(tmp_path: Path, invalid: str, capsys: pytest.CaptureFixture[str]) -> None:
+    assert command(tmp_path, "init") == 0
+    capsys.readouterr()
+    assert command(tmp_path, "artifact", invalid) == 2
+    assert capsys.readouterr().out == ""

@@ -3,6 +3,7 @@
 import hashlib
 import io
 import os
+import shutil
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -108,3 +109,12 @@ class ArtifactStore:
     def verify_file(self, ref: ArtifactRef) -> None:
         if self._hash(self.check(ref)) != ref.sha256:
             raise ArtifactMissing(f"成果物の SHA-256 が違います: {ref.name}")
+
+    def copy_verified(self, ref: ArtifactRef, output: BinaryIO) -> None:
+        """検証が終わる前には出力しない。パスを開き直さず同じファイルから転送する。"""
+        with self.check(ref).open("rb") as source:
+            if os.fstat(source.fileno()).st_size != ref.size or hashlib.file_digest(source, "sha256").hexdigest() != ref.sha256:
+                raise ArtifactMissing(f"成果物の内容が違います: {ref.name}")
+            source.seek(0)
+            shutil.copyfileobj(source, output, length=CHUNK_SIZE)
+        output.flush()

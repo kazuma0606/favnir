@@ -10,9 +10,10 @@ from dele.state.machine import AttemptRecord
 from dele.state.model import (
     ArtifactRef, AttemptState, FailReason, StepKind, StepState, TransitionError, new_id,
 )
-from dele.state.steps import record_step
+from dele.state.steps import StepResult, record_step
 from dele.state.store import StateWriter
-from dele.worker.model import Worker, WorkerRequest, WorkerTimeout, artifact_bytes, validate_timeout
+from dele.worker.fake import FakeWorker
+from dele.worker.model import Worker, WorkerRequest, WorkerResponse, WorkerTimeout, artifact_bytes, validate_timeout
 from dele.worker.patch import PatchRejected, apply_patch, verify_applied
 from dele.worker.worktree import OwnedWorktree, create_worktree, relative_path
 
@@ -34,23 +35,42 @@ class PreparationFailure:
     patch: ArtifactRef | None
 
 
+def _record_response(writer: StateWriter, step: StepResult, response: WorkerResponse) -> None:
+    output = writer.artifacts.put_bytes(artifact_bytes(response), "worker-response.json")
+    step.artifacts = (output,)
+    step.summary["response"] = output.sha256
+    if response.input_tokens is not None:
+        step.summary["input_tokens"] = response.input_tokens
+    if response.output_tokens is not None:
+        step.summary["output_tokens"] = response.output_tokens
+
+
 def _generate_and_apply(
     writer: StateWriter, attempt: AttemptRecord, tree: OwnedWorktree,
     worker: Worker, request: WorkerRequest, timeout_seconds: float,
 ) -> PreparedCandidate | PreparationFailure:
     source = writer.artifacts.put_bytes(artifact_bytes(request), "worker-request.json")
-    intent: JsonObject = {"worker": worker.name, "timeout_seconds": timeout_seconds, "request": source.sha256}
+    identity: JsonObject = {"worker": worker.name}
+    if not isinstance(worker, FakeWorker):
+        identity["model_id"] = request.model_id
+    intent: JsonObject = {**identity, "timeout_seconds": timeout_seconds, "request": source.sha256}
     with record_step(writer, attempt, StepKind.WORKER, intent, (source,)) as step:
+        step.summary.update(identity)
         try:
             response = worker.generate(request, timeout_seconds=timeout_seconds)
-        except WorkerTimeout:
+        except WorkerTimeout as error:
             step.fail(FailReason.TIMEOUT, "Worker の応答が時間切れになりました")
+            step.summary.update(identity)
+            if error.partial is not None:
+                _record_response(writer, step, error.partial)
+                step.summary["partial"] = True
             return PreparationFailure(FailReason.TIMEOUT, None)
+        _record_response(writer, step, response)
+        # 現行の契約では返答の全文がパッチ。書式の検査と却下は apply で行う。
         data = response.text.encode("utf-8")
-        output = writer.artifacts.put_bytes(artifact_bytes(response), "worker-response.json")
         patch = writer.artifacts.put_bytes(data, "candidate.patch")
-        step.artifacts = (output, patch)
-        step.summary = {"response": output.sha256, "patch": patch.sha256}
+        step.artifacts += (patch,)
+        step.summary["patch"] = patch.sha256
 
     apply_intent: JsonObject = {"base_commit": tree.base, "patch": patch.sha256}
     with record_step(writer, attempt, StepKind.APPLY, apply_intent, (patch,)) as step:

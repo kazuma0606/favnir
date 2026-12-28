@@ -15,6 +15,7 @@ from dele.state.machine import RunRecord
 
 def test_task_reads_only_target_section_at_base(tmp_path: Path, git_helper: GitHelper) -> None:
     control = experiment(tmp_path, git_helper).control
+    assert control.request().files == (ROADMAP,)
     message = control.request().messages[-1].content
     assert control.base != control.commit and TITLE in message and "次の版" not in message
     with pytest.raises(ConfigError, match="完了条件"):

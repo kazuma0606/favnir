@@ -3,10 +3,10 @@
 import os
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import pytest
+from process_support import SPAWN, WAIT_FOR_KILL, assert_stopped, terminate_writer, wait_for_heartbeat, wait_for_release
 
 from dele.resources.budget import START_BYTES, Budget, ResourceStop
 from dele.resources.process import ACTIVE, UnconfirmedProcess, command, monitor, watch
@@ -37,43 +37,6 @@ def test_guarded_command_blocks_when_previous_guard_did_not_confirm_exit(tmp_pat
     assert not (tmp_path / "started").exists() and marker.read_bytes() == b"previous"
 
 
-HEARTBEAT = """
-import os,time
-from pathlib import Path
-Path("pid.tmp").write_bytes(str(os.getpid()).encode())
-Path("pid.tmp").replace("heartbeat")
-end = time.monotonic() + 30
-while time.monotonic() < end:
-    with open("heartbeat", "ab") as out:
-        out.write(b"x")
-    time.sleep(.01)
-"""
-SPAWN = f"""
-import os,subprocess,sys,time
-from pathlib import Path
-subprocess.Popen([sys.executable, "-c", {HEARTBEAT!r}], start_new_session=sys.platform != "win32")
-while not Path("heartbeat").exists():
-    time.sleep(.01)
-"""
-
-
-def wait_for(path: Path, *, exists: bool) -> None:
-    end = time.monotonic() + 12
-    while path.exists() != exists:
-        if time.monotonic() > end:
-            pytest.fail(f"{path.name} が期待した状態になりません")
-        time.sleep(0.02)
-
-
-def assert_stopped(path: Path) -> None:
-    before = path.read_bytes()
-    time.sleep(0.25)
-    assert before and path.read_bytes() == before
-    if sys.platform == "linux":
-        pid = int(before.split(b"x", 1)[0])
-        assert not Path(f"/proc/{pid}").exists()
-
-
 @pytest.mark.parametrize("exit_code", [0, 43])
 def test_root_exits_before_detached_grandchild(tmp_path: Path, exit_code: int) -> None:
     with monitor(tmp_path):
@@ -94,21 +57,15 @@ def terminate():
 
 threading.Thread(target=terminate, daemon=True).start()
 with monitor(Path.cwd()):
-    command([sys.executable, "-c", {(SPAWN + "time.sleep(30)")!r}], cwd=Path.cwd(), env=os.environ)
+    command([sys.executable, "-c", {WAIT_FOR_KILL!r}], cwd=Path.cwd(), env=os.environ)
 """
     with subprocess.Popen([sys.executable, "-I", "-c", code], cwd=tmp_path, stdin=subprocess.PIPE) as writer:
         try:
-            wait_for(tmp_path / "heartbeat", exists=True)
+            wait_for_heartbeat(tmp_path / "heartbeat", writer)
             assert (tmp_path / ACTIVE).is_file()
         finally:
-            if sys.platform == "win32":
-                # 仮想環境のランチャーでなく、実際の書き手だけを後片付けなしに強制終了させる。
-                assert writer.stdin
-                writer.stdin.close()
-            else:
-                writer.kill()
-            assert writer.wait(timeout=10) != 0
-    wait_for(tmp_path / ACTIVE, exists=False)
+            terminate_writer(writer)
+    wait_for_release(tmp_path / ACTIVE)
     assert_stopped(tmp_path / "heartbeat")
 
 
@@ -128,7 +85,7 @@ def test_disk_drop_while_child_runs_stops_only_this_tree(tmp_path: Path) -> None
     with subprocess.Popen([sys.executable, "-c", "import time;time.sleep(30)"]) as unrelated:
         try:
             with monitor(tmp_path), watch(budget), pytest.raises(ResourceStop) as error:
-                run(tmp_path, SPAWN + "time.sleep(30)")
+                run(tmp_path, WAIT_FOR_KILL)
             assert error.value.code == "disk"
             assert_stopped(tmp_path / "heartbeat")
             assert unrelated.poll() is None and not (tmp_path / ACTIVE).exists()

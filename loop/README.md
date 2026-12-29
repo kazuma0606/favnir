@@ -225,7 +225,7 @@ uv run --locked dele --state-dir ../../dele-state state artifact "$sha256"
 - 制御ループから起動した評価器が環境や資源の問題で止まったとき、今回の照合用の値を含む `resource-stop.json` があれば検証し、成果物に残す。中断時に確定していたゲートの結果が含まれることもある
 - 実行中のゲートは `eval` の出力先の `progress.json` に表示する。候補も変更できるので合否の根拠に使わない
 
-[画面ごとの項目と読み取り手順](../docs/dele/measurements/2026-12-27-observation.md)・[合格と不合格のイベント見本](../docs/dele/measurements/data/2026-12-27-state-events.json)・[再試行と試行前の停止の見本](../docs/dele/measurements/2026-12-28-run-limits.md)
+[画面ごとの項目と読み取り手順](../docs/dele/measurements/2026-12-27-observation.md)・[合格と不合格のイベント見本](../docs/dele/measurements/data/2026-12-27-state-events.json)・[再試行と試行前の停止の見本](../docs/dele/measurements/2026-12-28-run-limits.md)・[中断から再開する見本](../docs/dele/measurements/2026-12-28-fault-injection.md)
 
 ## Worker と候補の準備（Python）
 
@@ -259,6 +259,17 @@ with prepare_candidate(writer, attempt_id, FakeWorker("correct"), request, timeo
 - 入力、応答、元のパッチを成果物に残す。入力には資格情報を入れない。時間切れ、空の差分、適用できない差分は不合格の理由を返す。環境の故障は例外で知らせる。
 - 試行の取得と終了は呼び出し側が行う。中断時や作業ツリーを照合できないときは自動削除しない。`dele resume` は登録と識別情報の両方を照合する。
 - [9 シナリオと制限](../docs/dele/versions/v0.5.0/spec.md)・[実物での計測スクリプト](../docs/dele/measurements/scripts/worker_controls.py)。正解パッチの基準は favnir v110.0.1（`9f319ac`）。
+
+## 偽の Worker の障害注入テスト
+
+`loop/` で [9 シナリオ](../docs/dele/versions/v0.8.0/spec.md)をまとめて実行できる。ケースごとに一時リポジトリと状態ストアを作る。基準 `9f319ac` のパッチ対象 5 ファイルの Git blob をローカルから取得するため、それらを含む Git チェックアウトが必要。推論サービスや外部のビルドツールは使わない。
+
+```bash
+uv run --locked pytest -q -rs tests/test_fault_injection.py
+uv run --locked pytest -q -rs tests/test_fault_injection.py -k crash
+```
+
+試験では空き容量を 30 GB として扱い、ビルド系のコマンドを模擬する。`crash` は試験で起動した書き手を強制終了し、監視役が子孫を回収した後に別プロセスで再開する。通常の `dele run --scenario crash` は中断を通知して終了する。結果の読み方は[障害注入と再開の記録](../docs/dele/measurements/2026-12-28-fault-injection.md)を参照。
 
 ## 開発
 

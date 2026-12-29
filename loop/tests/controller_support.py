@@ -1,5 +1,6 @@
 """制御ループの試験用の基準、別の評価器のコミット、初期化済みストア。"""
 
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -29,12 +30,17 @@ class Experiment:
     location: StateLocation
 
 
-def experiment(tmp_path: Path, git: GitHelper) -> Experiment:
+def ample_budget(state: Path, git_dir: Path) -> Budget:
+    return Budget(state, git_dir, available=lambda _: START_BYTES)
+
+
+def experiment(tmp_path: Path, git: GitHelper, *, files: Mapping[str, str] | None = None) -> Experiment:
     root = git.init_repo(tmp_path / "repo", {
         **REPO_FILES,
         ROADMAP: f"# ロードマップ\n\n## {TITLE}\n\nパッケージ数が 645 より減る\n\n## 次の版\n",
         "a.txt": "before\n",
         "fav/Cargo.toml": '[package]\nname = "fav"\nversion = "1.0.0"\nedition = "2024"\n',
+        **(files or {}),
     })
     base = git.run("rev-parse", "HEAD", cwd=root).strip()
     (root / ROADMAP).write_bytes(b"not the source of the task\n")
@@ -42,9 +48,6 @@ def experiment(tmp_path: Path, git: GitHelper) -> Experiment:
     config = load_config(state_dir=str(tmp_path / "state"), config_path=None)
     location = init_store(config, CONTEXT).location
     control = Control.pin(location, evaluator_at(root), base)
-
-    def ample_budget(state: Path, git_dir: Path) -> Budget:
-        return Budget(state, git_dir, available=lambda _: START_BYTES)
 
     return Experiment(replace(control, new_budget=ample_budget), location)
 
@@ -71,8 +74,12 @@ def start(writer: StateWriter, control: Control) -> AttemptRecord:
     return model.attempts["att-1"]
 
 
-def simulate(control: Control, job: Evaluation, *, failing: str | None = None) -> tuple[int, bytes]:
+def simulate(
+    control: Control, job: Evaluation, *, failing: str | None = None, build_error: bool = False,
+) -> tuple[int, bytes]:
     tools = FakeScenario.all_pass(job.area / "fake.json", job.candidate)
+    if build_error:
+        tools.set("cargo:build", exit=101, stderr="error: DELE build_error\n")
     if failing is not None:
         output = f"test {failing} ... FAILED\n" + cargo_test_result(2, failed=1)
         tools.set("cargo:test_run", output=output, exit=101)

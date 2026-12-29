@@ -1,0 +1,261 @@
+{
+  "schema": "dele.state.events/1",
+  "dele_version": "0.8.0",
+  "format": "dele.state/1",
+  "store_id": "store-01a2bea8a7d0751fb1dd0cf757034768",
+  "after": 0,
+  "last_seq": 14,
+  "events": [
+    {
+      "seq": 1,
+      "event_id": "run-01a2bea8ae247383a3a458b7c25ed9b8:started",
+      "kind": "run.started",
+      "run_id": "run-01a2bea8ae247383a3a458b7c25ed9b8",
+      "task_id": null,
+      "attempt_id": null,
+      "step_id": null,
+      "payload": {
+        "base_commit": "d9c79c1721a2467b71f07e05f9cc0a3779a67cf9",
+        "dele_version": "0.8.0",
+        "evaluator_commit": "e871f28e466faa97241403016eed9d0d84e6e9a8",
+        "roadmap": "versions/roadmap/roadmap-v110.1-v111.0.md"
+      },
+      "artifacts": [
+        {
+          "name": "resources.json",
+          "sha256": "e26028f03bfb8fb6a654f96fbe3de6854c06ea6ffadc99578df2410702537a1b",
+          "size": 200
+        }
+      ],
+      "recorded_at": "2026-12-28T21:57:35.401+00:00"
+    },
+    {
+      "seq": 2,
+      "event_id": "task-01a2bea8ae247383a3a458b85b32f232:added",
+      "kind": "task.added",
+      "run_id": "run-01a2bea8ae247383a3a458b7c25ed9b8",
+      "task_id": "task-01a2bea8ae247383a3a458b85b32f232",
+      "attempt_id": null,
+      "step_id": null,
+      "payload": {
+        "key": "favnir/v110.1.0",
+        "title": "v110.1.0 — 参照 0 件の依存の削除"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-28T21:57:35.404+00:00"
+    },
+    {
+      "seq": 3,
+      "event_id": "task-01a2bea8ae247383a3a458b85b32f232:started:1",
+      "kind": "task.started",
+      "run_id": "run-01a2bea8ae247383a3a458b7c25ed9b8",
+      "task_id": "task-01a2bea8ae247383a3a458b85b32f232",
+      "attempt_id": null,
+      "step_id": null,
+      "payload": {},
+      "artifacts": [],
+      "recorded_at": "2026-12-28T21:57:35.407+00:00"
+    },
+    {
+      "seq": 4,
+      "event_id": "att-01a2bea8ae3173f09e8a4043f5cd3ca1:started",
+      "kind": "attempt.started",
+      "run_id": "run-01a2bea8ae247383a3a458b7c25ed9b8",
+      "task_id": "task-01a2bea8ae247383a3a458b85b32f232",
+      "attempt_id": "att-01a2bea8ae3173f09e8a4043f5cd3ca1",
+      "step_id": null,
+      "payload": {
+        "number": 1
+      },
+      "artifacts": [
+        {
+          "name": "resources.json",
+          "sha256": "71571d3281831ea0c6a89fa2761f4d8a2b18d9983cd4924f61795235721b2ed5",
+          "size": 375
+        }
+      ],
+      "recorded_at": "2026-12-28T21:57:35.414+00:00"
+    },
+    {
+      "seq": 5,
+      "event_id": "step-01a2bea8ae38743bb1db1386602ef85d:started",
+      "kind": "step.started",
+      "run_id": "run-01a2bea8ae247383a3a458b7c25ed9b8",
+      "task_id": "task-01a2bea8ae247383a3a458b85b32f232",
+      "attempt_id": "att-01a2bea8ae3173f09e8a4043f5cd3ca1",
+      "step_id": "step-01a2bea8ae38743bb1db1386602ef85d",
+      "payload": {
+        "intent": {
+          "base_commit": "d9c79c1721a2467b71f07e05f9cc0a3779a67cf9",
+          "path": "w/step-01a2bea8ae38743bb1db1386602ef85d"
+        },
+        "step": "worktree"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-28T21:57:35.416+00:00"
+    },
+    {
+      "seq": 6,
+      "event_id": "step-01a2bea8ae38743bb1db1386602ef85d:finished",
+      "kind": "step.finished",
+      "run_id": "run-01a2bea8ae247383a3a458b7c25ed9b8",
+      "task_id": "task-01a2bea8ae247383a3a458b85b32f232",
+      "attempt_id": "att-01a2bea8ae3173f09e8a4043f5cd3ca1",
+      "step_id": "step-01a2bea8ae38743bb1db1386602ef85d",
+      "payload": {
+        "status": "succeeded",
+        "summary": {
+          "owner": "27:1759130/27:1759133",
+          "path": "w/step-01a2bea8ae38743bb1db1386602ef85d"
+        }
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-28T21:57:35.901+00:00"
+    },
+    {
+      "seq": 7,
+      "event_id": "step-01a2bea8b02275b5bc59db8419d8de1f:started",
+      "kind": "step.started",
+      "run_id": "run-01a2bea8ae247383a3a458b7c25ed9b8",
+      "task_id": "task-01a2bea8ae247383a3a458b85b32f232",
+      "attempt_id": "att-01a2bea8ae3173f09e8a4043f5cd3ca1",
+      "step_id": "step-01a2bea8b02275b5bc59db8419d8de1f",
+      "payload": {
+        "intent": {
+          "request": "d5671e7abdaff7744ece8027af238bda930bd236b10b9c052ea5d32c8eea9bbc",
+          "timeout_seconds": 1.0,
+          "worker": "fake/crash"
+        },
+        "step": "worker"
+      },
+      "artifacts": [
+        {
+          "name": "worker-request.json",
+          "sha256": "d5671e7abdaff7744ece8027af238bda930bd236b10b9c052ea5d32c8eea9bbc",
+          "size": 403
+        }
+      ],
+      "recorded_at": "2026-12-28T21:57:35.906+00:00"
+    },
+    {
+      "seq": 8,
+      "event_id": "step-01a2bea8b02275b5bc59db8419d8de1f:abandoned",
+      "kind": "step.abandoned",
+      "run_id": "run-01a2bea8ae247383a3a458b7c25ed9b8",
+      "task_id": "task-01a2bea8ae247383a3a458b85b32f232",
+      "attempt_id": "att-01a2bea8ae3173f09e8a4043f5cd3ca1",
+      "step_id": "step-01a2bea8b02275b5bc59db8419d8de1f",
+      "payload": {
+        "detail": "再開時に作用の完了を確定できません"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-28T21:57:37.528+00:00"
+    },
+    {
+      "seq": 9,
+      "event_id": "step-01a2bea8b6c7743bab1ece65aaa1de76:started",
+      "kind": "step.started",
+      "run_id": "run-01a2bea8ae247383a3a458b7c25ed9b8",
+      "task_id": "task-01a2bea8ae247383a3a458b85b32f232",
+      "attempt_id": "att-01a2bea8ae3173f09e8a4043f5cd3ca1",
+      "step_id": "step-01a2bea8b6c7743bab1ece65aaa1de76",
+      "payload": {
+        "intent": {
+          "path": "w/step-01a2bea8ae38743bb1db1386602ef85d"
+        },
+        "step": "cleanup"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-28T21:57:37.607+00:00"
+    },
+    {
+      "seq": 10,
+      "event_id": "step-01a2bea8b6c7743bab1ece65aaa1de76:finished",
+      "kind": "step.finished",
+      "run_id": "run-01a2bea8ae247383a3a458b7c25ed9b8",
+      "task_id": "task-01a2bea8ae247383a3a458b85b32f232",
+      "attempt_id": "att-01a2bea8ae3173f09e8a4043f5cd3ca1",
+      "step_id": "step-01a2bea8b6c7743bab1ece65aaa1de76",
+      "payload": {
+        "status": "succeeded",
+        "summary": {
+          "already_absent": false,
+          "temporary": "none"
+        }
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-28T21:57:37.898+00:00"
+    },
+    {
+      "seq": 11,
+      "event_id": "step-01a2bea8b7ed76f2beeb1be38d36b26e:started",
+      "kind": "step.started",
+      "run_id": "run-01a2bea8ae247383a3a458b7c25ed9b8",
+      "task_id": "task-01a2bea8ae247383a3a458b85b32f232",
+      "attempt_id": "att-01a2bea8ae3173f09e8a4043f5cd3ca1",
+      "step_id": "step-01a2bea8b7ed76f2beeb1be38d36b26e",
+      "payload": {
+        "intent": {
+          "outcome": "aborted"
+        },
+        "step": "report"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-28T21:57:37.901+00:00"
+    },
+    {
+      "seq": 12,
+      "event_id": "step-01a2bea8b7ed76f2beeb1be38d36b26e:finished",
+      "kind": "step.finished",
+      "run_id": "run-01a2bea8ae247383a3a458b7c25ed9b8",
+      "task_id": "task-01a2bea8ae247383a3a458b85b32f232",
+      "attempt_id": "att-01a2bea8ae3173f09e8a4043f5cd3ca1",
+      "step_id": "step-01a2bea8b7ed76f2beeb1be38d36b26e",
+      "payload": {
+        "status": "succeeded",
+        "summary": {
+          "report": "89ec9a2ff124a2234f91370ce0ac0292af9b9191716671621fcbae69da9cb9ab"
+        }
+      },
+      "artifacts": [
+        {
+          "name": "report.md",
+          "sha256": "89ec9a2ff124a2234f91370ce0ac0292af9b9191716671621fcbae69da9cb9ab",
+          "size": 2613
+        }
+      ],
+      "recorded_at": "2026-12-28T21:57:37.914+00:00"
+    },
+    {
+      "seq": 13,
+      "event_id": "att-01a2bea8ae3173f09e8a4043f5cd3ca1:finished",
+      "kind": "attempt.finished",
+      "run_id": "run-01a2bea8ae247383a3a458b7c25ed9b8",
+      "task_id": "task-01a2bea8ae247383a3a458b85b32f232",
+      "attempt_id": "att-01a2bea8ae3173f09e8a4043f5cd3ca1",
+      "step_id": null,
+      "payload": {
+        "detail": "候補を保存する前に中断しました",
+        "outcome": "aborted",
+        "reason": "interrupted"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-28T21:57:37.917+00:00"
+    },
+    {
+      "seq": 14,
+      "event_id": "run-01a2bea8ae247383a3a458b7c25ed9b8:stopped:1",
+      "kind": "run.stopped",
+      "run_id": "run-01a2bea8ae247383a3a458b7c25ed9b8",
+      "task_id": null,
+      "attempt_id": null,
+      "step_id": null,
+      "payload": {
+        "detail": "候補を保存する前に中断しました",
+        "reason": "manual"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-28T21:57:37.922+00:00"
+    }
+  ]
+}

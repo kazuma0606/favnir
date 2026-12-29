@@ -6,7 +6,7 @@ FAVNIR を改善対象にした、自律型ソフトウェア改善ループの�
 このディレクトリには、構想書から先の設計判断（ADR）と計測記録を置く。
 Favnir 言語そのものの ADR は [docs/adr/](../adr/) にあり、番号は別。
 
-## 現在地（2026-12-28）
+## 現在地（2026-12-29）
 
 - ブランチは `exp/dele`。v0.6.1 と観察画面をマージした `1812fc7` まで push 済み
 - ベースラインのコミット: `9f319ac`（favnir v110.0.1。2026-12-11 に `599f477`（v110.0.0）から取り直した。テスト名の集合は同じ）
@@ -37,7 +37,10 @@ Favnir 言語そのものの ADR は [docs/adr/](../adr/) にあり、番号は�
 - DELE v0.6.1（観察用の読み取りと記録）が完了（2026-12-28）。[spec](versions/v0.6.1/spec.md)・[plan](versions/v0.6.1/plan.md)・[tasks](versions/v0.6.1/tasks.md)。
   [画面ごとの読み取り手順](measurements/2026-12-27-observation.md)と[実評価の履歴](measurements/data/2026-12-28-state-events.json)、[G3 の途中経過](measurements/data/2026-12-28-progress-g3.json)を用意した。状態の形式は `dele.state/1` のまま
 - DELE v0.7.0（資源の事前確認と停止条件）が完了（2026-12-28）。[ADR-007](adr/007-run-limits.md)・[spec](versions/v0.7.0/spec.md)・[plan](versions/v0.7.0/plan.md)・[tasks](versions/v0.7.0/tasks.md)。
-  [停止と再開の確認](measurements/2026-12-28-run-limits.md)、[再試行と判断待ちの見本](measurements/data/2026-12-28-retry-events.json)、[試行前の容量不足の見本](measurements/data/2026-12-28-limit-events.json)を記録した。次は v0.8.0 の障害注入テスト。
+  [停止と再開の確認](measurements/2026-12-28-run-limits.md)、[再試行と判断待ちの見本](measurements/data/2026-12-28-retry-events.json)、[試行前の容量不足の見本](measurements/data/2026-12-28-limit-events.json)を記録した。
+- DELE v0.8.0（偽の Worker の障害注入テスト）が完了（2026-12-29）。[spec](versions/v0.8.0/spec.md)・[plan](versions/v0.8.0/plan.md)・[tasks](versions/v0.8.0/tasks.md)。
+  [9 シナリオの検証](measurements/2026-12-28-fault-injection.md)では、重複配送で保存が 1 回に限られ、強制終了後も指示を保って再開できた。観察画面用に [166 イベントの見本](measurements/data/2026-12-28-fault-events.json)と、[強制終了前後の 14 イベント](measurements/data/2026-12-28-crash-events.json)・[指示の原文](measurements/data/2026-12-28-crash-request.json)を用意した。
+- 次の v0.9.0 では、LLM が書いたコードを実行する前に、OS による分離、G2 の保護、G4 の扱い、GPU とモデルの運用を決める。
 
 ## ロードマップ（2026-12-10 承認、概要レベル）
 
@@ -108,3 +111,4 @@ DELE の各バージョンの spec / plan / tasks は `docs/dele/versions/vX.Y.Z
 | [2026-12-21〜28](measurements/2026-12-21-single-task.md) | 1 タスクの実評価（DELE v0.6.0）、基準との対照と保存の照合 |
 | [2026-12-27〜28](measurements/2026-12-27-observation.md) | 観察画面で使うコマンド、イベントと Worker の成果物、ゲートの途中経過（DELE v0.6.1） |
 | [2026-12-28](measurements/2026-12-28-run-limits.md) | 容量不足、再試行と人の判断待ちの見本、プロセス回収と実環境での停止（DELE v0.7.0） |
+| [2026-12-28〜29](measurements/2026-12-28-fault-injection.md) | 偽の Worker の 9 シナリオ、強制終了と再開、観察画面の読み取り確認（DELE v0.8.0） |

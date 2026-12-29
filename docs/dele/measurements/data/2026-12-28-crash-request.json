@@ -1,0 +1,1 @@
+{"role":"実装","model_id":"fake","messages":[{"role":"system","content":"変更を unified diff で返す。ロードマップと各版の手順書は変更しない。"},{"role":"user","content":"v110.1.0 — 参照 0 件の依存の削除\n\nパッケージ数が 645 より減る"}],"num_ctx":32768,"max_tokens":8192,"temperature":0.0,"seed":1,"files":["versions/roadmap/roadmap-v110.1-v111.0.md"]}

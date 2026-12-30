@@ -36,6 +36,7 @@ from dele.evaluator.parsing import (
 from dele.evaluator.process import Redactor, read_log, run_step
 from dele.evaluator.workspace import Candidate, Evaluator
 from dele.paths import HomeGetter
+from dele.resources.isolation import Sandbox
 
 BOOTSTRAP_TEST = "driver::self_tests::bootstrap_full_self_hosting"
 # G3 で、基準で実行の対象でなかったものが実行の対象になったら止める名前の前置き（v0.3.0 の spec 決めること 6 の確かめ 7）
@@ -121,6 +122,7 @@ class EvalContext:
     platform: str
     cwd: Path
     home: HomeGetter
+    sandbox: Sandbox | None = None
 
 
 @dataclass(frozen=True)
@@ -201,6 +203,7 @@ class Session:
             log_name=log_name,
             timeout=self.request.timeout,
             redact=self.redact,
+            sandbox=self.context.sandbox,
         )
 
     def log(self, step: StepResult) -> str:
@@ -626,6 +629,7 @@ def g7_wasm(session: Session) -> GateResult:
             *session.context.tools.wasm_pack,
             "build",
             "crates/favnir-wasm",
+            *(("--mode", "no-install") if session.context.sandbox is not None else ()),
             "--target",
             "web",
             "--out-dir",

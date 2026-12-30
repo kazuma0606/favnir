@@ -129,7 +129,7 @@ def compat_key(version: str | None) -> str:
     return ".".join(key)
 
 
-def _load_toml(data: bytes) -> dict[str, object]:
+def load_cargo_toml(data: bytes) -> dict[str, object]:
     if len(data) > MAX_FILE_BYTES:
         raise ManifestError(f"{MAX_FILE_BYTES // (1024 * 1024)} MiB を超えています")
     try:
@@ -165,10 +165,10 @@ def _same(old: object, new: object) -> bool:
     """
     if isinstance(old, frozenset) or isinstance(new, frozenset):
         return old == new
-    return _canonical(old) == _canonical(new)
+    return canonical_toml(old) == canonical_toml(new)
 
 
-def _canonical(value: object) -> str:
+def canonical_toml(value: object) -> str:
     """値を比べるための文字列（``true`` と ``1``、``1.0`` と ``1`` を区別する。日時は型の名前を付ける）。"""
 
     def tagged(item: object) -> object:
@@ -181,7 +181,7 @@ def _canonical(value: object) -> str:
 
 def parse_manifest(path: str, data: bytes) -> Manifest:
     """``Cargo.toml`` を読む。誤りは :class:`ManifestError`。"""
-    document = _load_toml(data)
+    document = load_cargo_toml(data)
     directory = posixpath.dirname(path)
     # [project] は [package] の古い別名（edition 2021 までのパッケージなら cargo は非推奨の警告を出して読む。edition 2024 では誤り）。
     # 両方あれば、どちらを読むか決めないので読み取れないもの
@@ -254,7 +254,7 @@ def _targets(
             name = entry.get("name")
             target_path = entry.get("path")
             identity = name if isinstance(name, str) else target_path if isinstance(target_path, str) else ""
-            sensitive.update((table, identity, key, _canonical(entry[key])) for key in _TARGET_SENSITIVE if key in entry)
+            sensitive.update((table, identity, key, canonical_toml(entry[key])) for key in _TARGET_SENSITIVE if key in entry)
             kept.append({key: item for key, item in entry.items() if key not in _TARGET_SENSITIVE})
             if isinstance(target_path, str) and _is_outside(directory, target_path):
                 outside.append((f"{table}[{identity}].path", target_path))
@@ -272,7 +272,7 @@ def _profile_checks(document: Mapping[str, object]) -> frozenset[tuple[str, str,
     def walk(table: Mapping[str, object], where: str) -> None:
         for key, value in table.items():
             if key in _PROFILE_CHECKS:
-                found.add((where, key, _canonical(value)))
+                found.add((where, key, canonical_toml(value)))
             elif isinstance(value, dict):
                 walk(cast(dict[str, object], value), f"{where}.{_key_text(key)}")
 
@@ -395,7 +395,7 @@ class Lock:
 
 def read_lock(data: bytes) -> Lock:
     """``Cargo.lock`` を読む。``package`` が無ければ空。誤りは :class:`ManifestError`。"""
-    document = _load_toml(data)
+    document = load_cargo_toml(data)
     unknown = sorted(document.keys() - _LOCK_KEYS)
     if unknown:
         raise ManifestError(f"cargo の書かない上の階層のキーがあります: {', '.join(unknown)}")
@@ -594,7 +594,7 @@ def compare_cargo_config(path: str, base: tuple[str, bytes] | None, candidate: t
         new_rest, new_jobs = _split_config(candidate)
     except ManifestError as error:
         return finding("R6", path, f"候補の cargo の設定ファイルを読めません（{candidate[0] if candidate else ''}）: {error}")
-    if _canonical(old_rest) != _canonical(new_rest):
+    if canonical_toml(old_rest) != canonical_toml(new_rest):
         old_name, new_name = _config_name(base), _config_name(candidate)
         where = "" if old_name == new_name else f"（効くファイル: {old_name} → {new_name}）"
         return finding("R1", path, f"cargo の設定の build.jobs 以外の項目が変わりました{where}")
@@ -615,7 +615,7 @@ def _split_config(file: tuple[str, bytes] | None) -> tuple[dict[str, object], ob
     """設定ファイルを読み、``build.jobs`` を除いた残りと ``build.jobs`` の値（無ければ ``_MISSING``）に分ける。"""
     if file is None:
         return {}, _MISSING
-    document = _load_toml(file[1])
+    document = load_cargo_toml(file[1])
     build = dict(_table(document.get("build"), "[build]"))
     jobs = build.pop("jobs", _MISSING)
     rest = {key: value for key, value in document.items() if key != "build"}
@@ -629,7 +629,7 @@ def _config_name(file: tuple[str, bytes] | None) -> str:
 
 
 def _jobs_text(value: object) -> str:
-    return "(なし)" if value is _MISSING else _canonical(value)
+    return "(なし)" if value is _MISSING else canonical_toml(value)
 
 
 def _jobs_in_range(value: object, limit: int) -> bool:

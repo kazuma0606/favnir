@@ -50,7 +50,7 @@ def _gates(data: JsonObject) -> list[str]:
         state = statuses.get(gate.value, "結果なし") if isinstance(statuses, dict) else "結果なし"
         text = "**未検証（known_failure）**" if state == "known_failure" else _safe(state)
         rows.append(f"| {gate.value} | {label} | {text} |")
-    rows.extend(["", "G4 は基準での修正を確認できず未検証。v0.9.0 の前に見直す。G3 の監視は 5 件、免除は 0 件。"])
+    rows.extend(["", "G4 は基準での修正を確認できず未検証。v1.0.0 の宣言前に見直す。G3 の監視は 5 件、免除は 0 件。"])
     reasons = data.get("reasons")
     if isinstance(reasons, dict):
         rows.extend(f"- {_safe(gate)} `{_safe(reason)}`" for gate, reason in reasons.items())
@@ -122,6 +122,32 @@ def _resources(writer: StateWriter, steps: list[StepRecord], refs: tuple[Artifac
     return [*lines, ""]
 
 
+def _inference(steps: list[StepRecord], evaluation: JsonObject) -> list[str]:
+    worker = next((s for s in steps if s.kind == StepKind.WORKER), None)
+    if worker is None or worker.intent.get("worker") != "ollama":
+        return []
+    result = worker.summary or {}
+    response = "未取得" if "response" not in result else "一部" if result.get("partial") else "全文"
+    released = "確認済み" if result.get("released") is True else "未確認"
+    isolation = _safe(evaluation.get("isolation", "未確認"))
+    lines = [
+        "## ローカル推論", "",
+        f"- Worker `ollama`、モデル `{_safe(worker.intent.get('model_id'))}`、"
+        f"上限 {_number(worker.intent.get('timeout_seconds'))} 秒",
+        f"- 応答 {response}、モデルの解放 {released}、評価時の分離 `{isolation}`",
+    ]
+    for key, label in (("model_digest", "モデルの digest"), ("server_version", "Ollama の版")):
+        if (value := result.get(key, worker.intent.get(key))) is not None:
+            lines.append(f"- {label} `{_safe(value)}`")
+    for key, label in (("input_tokens", "入力トークン数"), ("output_tokens", "出力トークン数"),
+                       ("gpu_free_mib", "推論前の GPU 空き（MiB）"), ("size_vram", "モデルの GPU 使用量（バイト）"),
+                       ("gpu_free_after_mib", "解放後の GPU 空き（MiB）")):
+        count = result.get(key, worker.intent.get(key))
+        if type(count) is int:
+            lines.append(f"- {label} {count:,}")
+    return [*lines, ""]
+
+
 def _link(ref: ArtifactRef) -> str:
     return f"- [{ref.name}](../{ref.sha256[:2]}/{ref.sha256})　`{ref.sha256}`"
 
@@ -165,7 +191,8 @@ def write_report(writer: StateWriter, attempt: AttemptRecord, steps: list[StepRe
         if "tree" in applied:
             rows.append(f"- 適用後の木 `{applied['tree']}`")
         evaluation = summaries.get(StepKind.EVALUATE, {})
-        rows += ["", *_metrics(evaluation), *_gates(evaluation), *_findings(writer, attempt, precheck)]
+        rows += ["", *_inference(steps, evaluation), *_metrics(evaluation), *_gates(evaluation),
+                 *_findings(writer, attempt, precheck)]
         rows += [*_resources(writer, steps, refs), "## 処理の記録", ""]
         rows.extend(f"- `{s.kind.value}`　{s.state.value}" for s in steps)
         rows += ["", "## 根拠（SHA-256）", "", *(_link(r) for r in refs)]

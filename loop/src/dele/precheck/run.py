@@ -285,7 +285,16 @@ def _config_findings(
         candidate_path = _effective_config(directory, files)
         base_file = None if base_path is None else (base_path, repo.blob(base[base_path].oid))
         candidate_file = None if candidate_path is None else (candidate_path, _read(root, candidate_path, MAX_FILE_BYTES + 1))
-        found = compare_cargo_config(min(changed[directory]), base_file, candidate_file, cpu_count)
+        path = min(changed[directory])
+        found = compare_cargo_config(path, base_file, candidate_file, cpu_count)
+        # 大小を無視する場合に安全でも、Linux の Cargo は正確な綴りのファイルだけを読む。
+        # 既に却下しているときは従来の理由を保つ。
+        if found is None or found.decision != Decision.REJECT:
+            configs = [p for p in base.keys() | files.keys() if cargo_config_dir(p) == directory]
+            if len({p.rsplit("/", 1)[0] for p in configs}) > 1 or any(
+                p.split("/")[-2:] not in ([".cargo", "config"], [".cargo", "config.toml"]) for p in configs
+            ):
+                found = finding("R1", path, "Cargo の設定の綴りによって実際に読むファイルが異なります")
         if found is not None:
             findings.append(found)
     return findings

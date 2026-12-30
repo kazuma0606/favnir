@@ -5,13 +5,13 @@ import subprocess
 import time
 from dataclasses import dataclass
 
-from dele.resources.process import command
 from dele.controller.task import BASE_CRATES, TASK_PATH, TITLE, Control
 from dele.evaluator.model import JsonObject
 from dele.evaluator.workspace import GitError
 from dele.precheck.cargo import read_lock
 from dele.precheck.tree import RepoGit
-from dele.resources.process import check_budget, watch
+from dele.resources.isolation import ISOLATION
+from dele.resources.process import check_budget, command, watch
 from dele.state.location import check_directory, check_file
 from dele.state.machine import AttemptRecord, StateModel, StepRecord, make_event
 from dele.state.model import EventKind as K, FailReason, Ids, StepKind, StepState, TransitionError, new_id
@@ -115,6 +115,11 @@ def _plan(
     if (evaluation.state != StepState.SUCCEEDED or not isinstance(applied, str)
             or not re.fullmatch("[0-9a-f]{40}", applied) or evaluation.intent.get("tree") != applied):
         raise UncertainCommit("評価した木を特定できません")
+    worker = next((s for s in model.steps.values() if s.attempt_id == attempt.attempt_id and s.kind == StepKind.WORKER), None)
+    if worker is not None and worker.intent.get("worker") == "ollama":
+        if (evaluation.intent.get("isolation") != ISOLATION or summary.get("isolation") != ISOLATION
+                or (worker.summary or {}).get("released") is not True):
+            raise UncertainCommit("推論の終了と評価の分離を確認できません")
     repo = control.repo
     packages = read_lock(repo.blob(f"{applied}:fav/Cargo.lock"))
     measured = summary.get("crates")
@@ -137,7 +142,7 @@ def _plan(
     return Plan({**intent, "tree": tree, "expected_commit": commit.oid}, tuple(objects))
 
 
-def _read_ref(repo: RepoGit, ref: str) -> str | None:
+def read_candidate_ref(repo: RepoGit, ref: str) -> str | None:
     # 壊れた参照、シンボリック参照、処理中のロックを「無い」に変換しない。
     path = repo.common_dir / ref
     for directory in (repo.common_dir / "refs", path.parent.parent, path.parent):
@@ -158,7 +163,7 @@ def _read_ref(repo: RepoGit, ref: str) -> str | None:
 
 def write_candidate_ref(repo: RepoGit, plan: Plan) -> None:
     ref = str(plan.intent["ref"])
-    if _read_ref(repo, ref) is not None:
+    if read_candidate_ref(repo, ref) is not None:
         raise UncertainCommit("保存先の参照が既にあります")
     for obj in plan.objects:
         if _object(repo, obj.kind, obj.data, write=True).oid != obj.oid:
@@ -189,7 +194,7 @@ def reconcile(
     plan = _plan(control, writer.model, writer.model.attempts[step.attempt_id], step.step_id, timestamp)
     if plan.intent != step.intent:
         raise UncertainCommit("保存の意図を復元できません")
-    actual = _read_ref(control.repo, candidate_ref(step.run_id))
+    actual = read_candidate_ref(control.repo, candidate_ref(step.run_id))
     summary: JsonObject
     if actual is not None:
         if not plan.objects or actual != plan.objects[-1].oid or control.repo.run("cat-file", "commit", actual) != plan.objects[-1].data:
@@ -237,6 +242,6 @@ def check_saved(control: Control, step: StepRecord) -> None:
     ref = candidate_ref(step.run_id)
     oid = (step.summary or {}).get("commit")
     if (not isinstance(oid, str) or step.intent.get("ref") != ref or step.intent.get("expected_commit") != oid
-            or _read_ref(control.repo, ref) != oid or control.repo.resolve_commit(ref) != oid):
+            or read_candidate_ref(control.repo, ref) != oid or control.repo.resolve_commit(ref) != oid):
         raise UncertainCommit("保存済みの参照を確認できません")
     _check_objects(control, oid)

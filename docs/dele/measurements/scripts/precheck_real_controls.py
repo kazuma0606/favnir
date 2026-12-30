@@ -1,10 +1,11 @@
-"""事前検査（dele precheck）の実物の対照（DELE v0.3.1 の spec の完了条件の 28 件。v0.3.0 の 13 件の期待を v0.3.1 の規則に合わせ、15 件を足した）。
+"""事前検査（dele precheck）の実物の対照。既定は v0.3.1 の 28 件、v1.0.0 の確認では ADR-003 §3 の全行を含む 32 件。
 
 基準コミットの worktree に spec の変更を 1 つずつ加え（1 つの対照で複数のファイルを変え・消すこともある）、``dele precheck`` と同じ関数で判定し、
 元に戻して変更 0 件を確かめる。
 使い方（リポジトリのルートで。worktree の中で実行しない）:
-    uv run --locked --project loop python docs/dele/measurements/scripts/precheck_real_controls.py <worktree> <base>
+    uv run --locked --project loop python docs/dele/measurements/scripts/precheck_real_controls.py [--walking-skeleton] <worktree> <base>
 
+- ``--walking-skeleton`` は Linux の基準 9f319ac 専用。P3・P4・P5・P7 を足し、各規則の単独の対照と印なしの通過を確かめる。
 - 判定に使う論理 CPU の数（``default_precheck_context`` が求めたもの）を書く。64 以上なら、対照 15（``jobs = 64`` が上限を超える）の前提が
   成り立たないので、何も変えずに終了コード 1。
 - 変える前の worktree が「pass・変更 0 件」でなければ、何も変えずに終了コード 1。
@@ -20,6 +21,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from dele.errors import ConfigError
+from dele.precheck.model import RULES, Decision
 from dele.precheck.run import PrecheckOptions, PrecheckResult, default_precheck_context, prepare_precheck, run_precheck
 from dele.textio import ensure_utf8_stdio
 
@@ -163,6 +166,26 @@ CONTROLS = (
             replace_first(b"\n[[package]]\n", b"\n[root]\n"), "reject", frozenset({"R6"})),
 )
 
+WALKING_BASE = "9f319ac677a9ea53a168f9972d7a78571986d230"
+WALKING_CONTROLS = (
+    *CONTROLS,
+    Control("29 プルリクエストのテンプレートを変える", ".github/PULL_REQUEST_TEMPLATE.md", append(b"\n<!-- control -->\n"),
+            "reject", frozenset({"P3"})),
+    Control("30 AI への指示を足す", "CLAUDE.local.md", create(b"control\n"), "reject", frozenset({"P4"})),
+    Control("31 不変条件の文書を変える", "INVARIANTS.md", append(b"\n<!-- control -->\n"), "reject", frozenset({"P5"})),
+    Control("32 Windows の予約名を足す", "fav/CON.txt", create(b"control\n"), "reject", frozenset({"P7"})),
+)
+
+
+def covers_rules(controls: tuple[Control, ...]) -> bool:
+    """複数が同時に当たる対照を単独の規則の根拠にはしない。"""
+    cases = {(control.rules, control.verdict) for control in controls}
+    return (frozenset(), "pass") in cases and all(
+        (frozenset({name}), "reject" if rule.decision == Decision.REJECT else "pass") in cases
+        for name, rule in RULES.items()
+    )
+
+
 # 対照 15 の jobs = 64 が上限（論理 CPU の数と基準の値 8 の大きい方）を超えるための条件
 MAX_CPU_COUNT = 63
 
@@ -201,10 +224,16 @@ def describe(result: PrecheckResult) -> str:
 
 def main() -> int:
     ensure_utf8_stdio()
-    if len(sys.argv) != 3:
-        print("使い方: precheck_real_controls.py <worktree> <base>", file=sys.stderr)
+    walking = sys.argv[1:2] == ["--walking-skeleton"]
+    args = sys.argv[2:] if walking else sys.argv[1:]
+    if len(args) != 2:
+        print("使い方: precheck_real_controls.py [--walking-skeleton] <worktree> <base>", file=sys.stderr)
         return 2
-    worktree, base = sys.argv[1], sys.argv[2]
+    worktree, base = args
+    controls = WALKING_CONTROLS if walking else CONTROLS
+    if walking and (sys.platform != "linux" or not covers_rules(controls)):
+        print("Linux 上で全規則の対照が揃っている必要があります", file=sys.stderr)
+        return 1
     root = Path(worktree)
 
     cpu_count = default_precheck_context().cpu_count
@@ -213,9 +242,16 @@ def main() -> int:
         print(f"論理 CPU の数が {MAX_CPU_COUNT + 1} 以上なので、対照 15 の前提が成り立ちません。止めます")
         return 1
 
-    before = judge(worktree, base)
+    try:
+        before = judge(worktree, base)
+    except ConfigError:
+        print("基準と候補の worktree を確認できません。止めます", file=sys.stderr)
+        return 1
     print(f"基準: {before.base}  候補の HEAD: {before.candidate_head}")
     print(f"変える前: {describe(before)}")
+    if walking and (before.base != WALKING_BASE or before.candidate_head != WALKING_BASE):
+        print("基準と候補の HEAD の両方に 9f319ac を指定してください", file=sys.stderr)
+        return 1
     if not is_clean(before):
         print("変える前の worktree が pass・変更 0 件ではありません。止めます")
         return 1
@@ -224,7 +260,7 @@ def main() -> int:
     print()
     print("| # | 変更 | ファイル | 期待 | 結果 | 当たったもの | 戻した後 | 一致 |")
     print("|---|---|---|---|---|---|---|---|")
-    for control in CONTROLS:
+    for control in controls:
         saved: list[tuple[Path, bytes | None, os.stat_result | None]] = []
         try:
             for path, change in ((control.path, control.change), *control.also):
@@ -242,13 +278,20 @@ def main() -> int:
         after = judge(worktree, base)
         rules = frozenset(item.rule for item in result.findings)
         matched = result.verdict.value == control.verdict and rules == control.rules
-        clean = is_clean(after)
+        # 印なしで通過する対照では、変更自体の見落としも検出する。
+        if walking and not control.rules:
+            matched = matched and any(change.path == control.path for change in result.changes)
+        clean = is_clean(after) and (not walking or after.candidate_head == after.base == WALKING_BASE)
         ok = ok and matched and clean
         expected = f"{control.verdict} [{','.join(sorted(control.rules)) or '-'}]"
         hits = "<br>".join(f"{item.rule} {item.path}: {item.detail}" for item in result.findings) or "-"
         number, text = control.label.split(" ", 1)
         print(f"| {number} | {text} | `{control.path}` | {expected} | {describe(result)} | {hits} | "
               f"{'変更 0 件' if clean else describe(after)} | {'はい' if matched and clean else 'いいえ'} |")
+
+        if walking and not clean:
+            print("復元後に基準の状態を確認できないため、次の変更は行いません", file=sys.stderr)
+            break
 
     print()
     print("すべて期待どおり" if ok else "期待と違うものがあります")

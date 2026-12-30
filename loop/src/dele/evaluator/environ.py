@@ -22,7 +22,7 @@ _GIT = {"GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_NOSYSTEM", "GIT_TE
         "GIT_NO_LAZY_FETCH", "GIT_ALLOW_PROTOCOL", "GIT_NO_REPLACE_OBJECTS"}
 _ALLOWED = _OS | _BUILD | _GIT
 _TOOLS = (
-    "git", "cargo", "rustc", "cargo-clippy", "clippy-driver", "wasm-pack", "wasm-bindgen", "wasm-opt", "openssl",
+    "bwrap", "git", "cargo", "rustc", "cargo-clippy", "clippy-driver", "wasm-pack", "wasm-bindgen", "wasm-opt", "openssl",
     "gcc", "g++", "clang", "cc", "c++", "ar", "ld", "make", "cmake", "ninja", "pkg-config",
     "cl", "link", "rc", "cmd", "nvidia-smi",
 )

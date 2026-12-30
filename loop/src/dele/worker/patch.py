@@ -8,9 +8,11 @@ from tempfile import TemporaryDirectory
 
 from dele.resources.process import command
 from dele.evaluator.workspace import GitError
+from dele.precheck.cargo import ManifestError
 from dele.precheck.model import PrecheckError
 from dele.precheck.tree import BaseEntry, find_changes, walk_worktree
 from dele.state.model import FailReason
+from dele.worker.dependencies import LOCK, MANIFEST, DependencyTask
 from dele.worker.worktree import OwnedWorktree, checked_tree
 
 
@@ -155,7 +157,24 @@ def _controlled(path: str) -> bool:
     )
 
 
-def apply_patch(tree: OwnedWorktree, patch: bytes) -> str:
+def _approved_blobs(
+    tree: OwnedWorktree, before: dict[str, BaseEntry], files: dict[str, BaseEntry], task: DependencyTask,
+) -> dict[str, bytes]:
+    changes = {path for path in before.keys() | files.keys() if before.get(path) != files.get(path)}
+    if changes != {MANIFEST, LOCK} or any(
+        path not in files or files[path].mode != "100644" or files[path].size > 1024 * 1024 for path in changes
+    ):
+        raise PatchRejected(FailReason.PATCH_FAILED, "v110.1.0 では fav の Cargo.toml と Cargo.lock の内容だけを変更します")
+    data = {path: tree.repo.blob(files[path].oid) for path in changes}
+    try:
+        task.check(data[MANIFEST], data[LOCK])
+    except ManifestError as error:
+        # TOML の診断には入力の一部が入る。イベントには固定した理由だけを残す。
+        raise PatchRejected(FailReason.PATCH_FAILED, "指定した 3 件の依存の削除と lock の整理に一致しません") from error
+    return data
+
+
+def apply_patch(tree: OwnedWorktree, patch: bytes, *, task: DependencyTask | None = None) -> str:
     """成功時に返す木は基準とパッチだけから作る。後で評価が書き換えたファイルは含まない。"""
     tree.check()
     try:
@@ -176,8 +195,15 @@ def apply_patch(tree: OwnedWorktree, patch: bytes) -> str:
     before = checked_tree(tree.repo, original)
     if any(_controlled(path) and before.get(path) != files.get(path) for path in before.keys() | files.keys()):
         raise PatchRejected(FailReason.PATCH_FAILED, "ロードマップと版の手順書は Worker が変更できません")
+    approved = _approved_blobs(tree, before, files, task) if task is not None else None
     _verify(tree, original, before)
-    for options in (("--check",), ()):
-        _git(tree, "apply", *options, "--index", "--whitespace=nowarn", "-", data=patch)
+    if approved is None:
+        for options in (("--check",), ()):
+            _git(tree, "apply", *options, "--index", "--whitespace=nowarn", "-", data=patch)
+    else:
+        # Git が解釈した最終的な二つの blob のみを反映し、途中の rename などを実ファイルに作用させない。
+        for path, data in approved.items():
+            (tree.candidate.root / path).write_bytes(data)
+        _git(tree, "read-tree", expected)
     _verify(tree, expected, files)
     return expected

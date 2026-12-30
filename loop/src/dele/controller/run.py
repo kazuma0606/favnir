@@ -13,17 +13,24 @@ from dele.controller.report import write_report
 from dele.controller.task import ROADMAP, TASK_KEY, TITLE, Control
 from dele.errors import ConfigError
 from dele.evaluator.model import JsonObject
+from dele.evaluator.workspace import GitError
 from dele.resources.budget import MAX_FAILURES, Budget, ResourceStop, policy
 from dele.resources.process import ensure_idle, monitor, watch
+from dele.resources.isolation import ISOLATION, LinuxTools, check_namespace
+from dele.resources.readiness import check_ancestors, check_isolated_tools, check_offline
+from dele.state.location import check_directory
+from dele.state.lock import StateBusy, WriterLock
 from dele.state.machine import AttemptRecord, StepRecord, TaskRecord, make_event, task_by_key
 from dele.state.model import (
-    AbortReason, ArtifactRef, AttemptState, EventKind as K, Ids, RunState, StepKind, StepState,
+    AbortReason, ArtifactRef, AttemptState, EventKind as K, FailReason, Ids, RunState, StepKind, StepState,
     StopReason, TaskState, new_id,
 )
 from dele.state.steps import record_step
 from dele.state.store import StateWriter
 from dele.worker import FakeWorker, PreparedCandidate, Worker, prepare_candidate
-from dele.worker.model import WorkerRequest
+from dele.worker.dependencies import DependencyTask, MODEL
+from dele.worker.model import WorkerRequest, validate_timeout
+from dele.worker.ollama import DEFAULT_WORKER_SECONDS, OllamaWorker
 from dele.worker.worktree import recover_worktree
 
 
@@ -233,13 +240,36 @@ def _snapshot(writer: StateWriter, data: JsonObject) -> tuple[ArtifactRef, ...]:
 
 def run_once(
     writer: StateWriter, control: Control, worker: Worker, *,
-    timeout_seconds: float = 1.0, followups: tuple[Worker, ...] = (),
+    timeout_seconds: float | None = None, followups: tuple[Worker, ...] = (),
 ) -> RunResult:
     """一つの実行。再試行用の応答が尽きたら最後の Worker を使う。"""
     with monitor(writer.location.path):
+        if followups and any(isinstance(w, OllamaWorker) for w in (worker, *followups)):
+            raise ConfigError("Ollama とほかの Worker の試行は混在できません")
+        if timeout_seconds is None:
+            timeout_seconds = DEFAULT_WORKER_SECONDS if isinstance(worker, OllamaWorker) else 1.0
+        validate_timeout(timeout_seconds)
         if len(followups) > MAX_FAILURES:
             raise ConfigError(f"Worker の指定は最大 {MAX_FAILURES + 1} 回です")
         return _run(writer, control, (worker, *followups), timeout_seconds)
+
+
+def check_inference_settings(control: Control, directory: Path) -> None:
+    """候補をまだ作らず、予定の作業ツリーの上位にある設定を調べる。"""
+    parent = directory / "w"
+    check_directory(parent)  # 未作成は許す。リンクやディレクトリ以外は拒む。
+    env = control.repo.env
+    cargo = Path(env["CARGO_HOME"]) if "CARGO_HOME" in env else Path.home() / ".cargo"
+    check_ancestors(parent / "probe", cargo)
+
+
+def check_inference(control: Control, directory: Path) -> None:
+    """試行前に、候補を実行するのと同じ OS の条件を確認する。"""
+    check_inference_settings(control, directory)
+    tools = LinuxTools.discover(control.repo.env, control.evaluator.root, (*control.evaluator.protected, directory))
+    check_namespace(tools)
+    check_isolated_tools(tools, control.repo.blob(f"{control.base}:crates/favnir-wasm/Cargo.lock"))
+    check_offline(tools, control.repo, control.base, directory)
 
 
 def _run(writer: StateWriter, control: Control, workers: tuple[Worker, ...], timeout_seconds: float) -> RunResult:
@@ -247,30 +277,59 @@ def _run(writer: StateWriter, control: Control, workers: tuple[Worker, ...], tim
     if model.running:
         raise ConfigError(f"未完の実行があります。先に dele resume {model.running} で照合してください")
     budget = control.new_budget(writer.location.path, control.evaluator.common_dir)
-    request = control.request()
+    worker = workers[0]
+    settings = policy()
+    if isinstance(worker, OllamaWorker):
+        settings.update(worker=worker.name, model_id=MODEL, isolation=ISOLATION, worker_timeout_seconds=timeout_seconds)
+    initial = None if isinstance(worker, OllamaWorker) else control.request()
+    dependencies: DependencyTask | None = None
     rid, tid = new_id("run"), new_id("task")
     writer.append(make_event(model, K.RUN_STARTED, Ids(rid), {
         "base_commit": control.base, "roadmap": ROADMAP, "evaluator_commit": control.commit, "dele_version": __version__,
-    }, _snapshot(writer, policy())))
-    worker = workers[0]
+    }, _snapshot(writer, settings)))
     keys = worker.deliveries(TASK_KEY) if isinstance(worker, FakeWorker) else (TASK_KEY,)
     for key in keys:
         if not task_by_key(model, rid, key):
             writer.append(make_event(model, K.TASK_ADDED, Ids(rid, tid), {"key": key, "title": TITLE}))
     writer.append(make_event(model, K.TASK_STARTED, Ids(rid, tid), {}))
     for number in range(1, MAX_FAILURES + 2):
+        worker = workers[min(number, len(workers)) - 1]
         try:
             budget.check(start=True)
+            if isinstance(worker, OllamaWorker):
+                try:
+                    with WriterLock.for_evaluation(control.evaluator.common_dir), watch(budget):
+                        control.check(model.runs[rid])
+                        check_inference(control, writer.location.path)
+                        if dependencies is None:
+                            dependencies = control.dependencies()
+                        last = model.latest_attempt(tid)
+                        previous = last.reason if last and isinstance(last.reason, FailReason) else None
+                        request = dependencies.request(ROADMAP, control.task_text(), previous)
+                        budget.check(start=True)
+                        worker.ready()
+                        budget.check(start=True)
+                except StateBusy as error:
+                    raise ResourceStop("busy", "同じ Git でほかの推論、評価または事前確認が進行中です") from error
+                except (ConfigError, GitError, OSError, UnicodeError) as error:
+                    raise ResourceStop("input", "評価器と基準の入力を確認できません") from error
+            elif initial is not None:
+                request = initial
+            else:
+                raise ConfigError("実行中に Worker の種類が変わりました")
         except ResourceStop as error:
+            stopped = budget.snapshot()
+            stopped["resource"] = error.code
+            if isinstance(worker, OllamaWorker):
+                stopped["worker"] = worker.name
             writer.append(make_event(model, K.RUN_STOPPED, Ids(rid), {
                 "reason": "limit" if error.limit else "environment", "detail": str(error),
-            }, _snapshot(writer, budget.snapshot())))
+            }, _snapshot(writer, stopped)))
             break
         aid = new_id("att")
         writer.append(make_event(model, K.ATTEMPT_STARTED, Ids(rid, tid, aid), {"number": number},
                                  _snapshot(writer, budget.snapshot())))
-        worker = workers[min(number, len(workers)) - 1]
-        _attempt(writer, control, worker, request, timeout_seconds, budget, aid)
+        _attempt(writer, control, worker, request, timeout_seconds, budget, aid, dependencies)
         if model.attempts[aid].state != AttemptState.FAILED:
             break
     return _finish_run(writer, control, rid, model.tasks[tid])
@@ -278,14 +337,14 @@ def _run(writer: StateWriter, control: Control, workers: tuple[Worker, ...], tim
 
 def _attempt(
     writer: StateWriter, control: Control, worker: Worker, request: WorkerRequest,
-    timeout_seconds: float, budget: Budget, aid: str,
+    timeout_seconds: float, budget: Budget, aid: str, dependencies: DependencyTask | None,
 ) -> None:
     model = writer.model
     attempt = model.attempts[aid]
     stop: ResourceStop | None = None
     try:
         with watch(budget), prepare_candidate(
-            writer, aid, worker, request, timeout_seconds=timeout_seconds, evaluator=control.evaluator, defer_cleanup=True,
+            writer, aid, worker, request, timeout_seconds=timeout_seconds, evaluator=control.evaluator, defer_cleanup=True, task=dependencies,
         ) as prepared:
             if isinstance(prepared, PreparedCandidate) and check_candidate(writer, attempt, control, prepared):
                 if any(s.task_id == attempt.task_id and s.kind == StepKind.EVALUATE

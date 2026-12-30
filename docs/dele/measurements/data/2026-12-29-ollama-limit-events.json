@@ -1,0 +1,81 @@
+{
+  "schema": "dele.state.events/1",
+  "dele_version": "0.9.0",
+  "format": "dele.state/1",
+  "store_id": "store-01a2c40578287799add220fdad092f11",
+  "after": 0,
+  "last_seq": 4,
+  "events": [
+    {
+      "seq": 1,
+      "event_id": "run-01a2c4057f147274bd4ac9ac11ec8939:started",
+      "kind": "run.started",
+      "run_id": "run-01a2c4057f147274bd4ac9ac11ec8939",
+      "task_id": null,
+      "attempt_id": null,
+      "step_id": null,
+      "payload": {
+        "base_commit": "9f319ac677a9ea53a168f9972d7a78571986d230",
+        "dele_version": "0.9.0",
+        "evaluator_commit": "f6d83d886b28457b4aa9ba9a0c1fc53f133727c5",
+        "roadmap": "versions/roadmap/roadmap-v110.1-v111.0.md"
+      },
+      "artifacts": [
+        {
+          "name": "resources.json",
+          "sha256": "e80d4df0e36c93c0f69eb4e458630755d22cdbae7f6da35846ae753d279d5fb9",
+          "size": 311
+        }
+      ],
+      "recorded_at": "2026-12-29T22:57:04.280+00:00"
+    },
+    {
+      "seq": 2,
+      "event_id": "task-01a2c4057f147274bd4ac9adf8bf179f:added",
+      "kind": "task.added",
+      "run_id": "run-01a2c4057f147274bd4ac9ac11ec8939",
+      "task_id": "task-01a2c4057f147274bd4ac9adf8bf179f",
+      "attempt_id": null,
+      "step_id": null,
+      "payload": {
+        "key": "favnir/v110.1.0",
+        "title": "v110.1.0 — 参照 0 件の依存の削除"
+      },
+      "artifacts": [],
+      "recorded_at": "2026-12-29T22:57:04.286+00:00"
+    },
+    {
+      "seq": 3,
+      "event_id": "task-01a2c4057f147274bd4ac9adf8bf179f:started:1",
+      "kind": "task.started",
+      "run_id": "run-01a2c4057f147274bd4ac9ac11ec8939",
+      "task_id": "task-01a2c4057f147274bd4ac9adf8bf179f",
+      "attempt_id": null,
+      "step_id": null,
+      "payload": {},
+      "artifacts": [],
+      "recorded_at": "2026-12-29T22:57:04.288+00:00"
+    },
+    {
+      "seq": 4,
+      "event_id": "run-01a2c4057f147274bd4ac9ac11ec8939:stopped:1",
+      "kind": "run.stopped",
+      "run_id": "run-01a2c4057f147274bd4ac9ac11ec8939",
+      "task_id": null,
+      "attempt_id": null,
+      "step_id": null,
+      "payload": {
+        "detail": "state の空き 26005217280 バイトが 30000000000 バイトを下回りました",
+        "reason": "limit"
+      },
+      "artifacts": [
+        {
+          "name": "resources.json",
+          "sha256": "6ed0b42d8df54c4d836ba0fff2bddaf86217e12bf7fd8099625917640f077a35",
+          "size": 415
+        }
+      ],
+      "recorded_at": "2026-12-29T22:57:04.292+00:00"
+    }
+  ]
+}

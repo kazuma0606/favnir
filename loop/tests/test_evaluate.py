@@ -242,7 +242,7 @@ def test_known_failure_is_not_run(eval_setup: EvalSetup) -> None:
     assert g4.status is GateStatus.KNOWN_FAILURE
     assert g4.steps == ()
     assert g4.reason is not None and "メモリを使い果たす" in g4.reason
-    assert g4.details == {"review_at": "0.9.0"}
+    assert g4.details == {"review_at": "1.0.0"}
     assert not any(call["key"] == "bootstrap" for call in eval_setup.scenario.calls())
     assert result.verdict is Verdict.PASS
     assert result.complete

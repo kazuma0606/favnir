@@ -6,11 +6,11 @@ FAVNIR を改善対象にした、自律型ソフトウェア改善ループの�
 このディレクトリには、構想書から先の設計判断（ADR）と計測記録を置く。
 Favnir 言語そのものの ADR は [docs/adr/](../adr/) にあり、番号は別。
 
-## 現在地（2026-12-29）
+## 現在地（2026-12-30）
 
 - ブランチは `exp/dele`。v0.6.1 と観察画面をマージした `1812fc7` まで push 済み
 - ベースラインのコミット: `9f319ac`（favnir v110.0.1。2026-12-11 に `599f477`（v110.0.0）から取り直した。テスト名の集合は同じ）
-- 推論: ローカル LLM（Ollama 0.40.21、`127.0.0.1:11435`）で検証を始める
+- 推論先は実験用 Ollama（`127.0.0.1:11435`）の `qwen3-coder:30b`。[以前の観測](measurements/2026-12-09-local-llm.md)と今回の実験を区別し、実行時に版とモデルを確認する
 - ループ基盤: `loop/`（Python 3.14、uv で管理、実行時の依存 0 件）。DELE v0.1.0 で骨組みを作成（`uv run --directory loop dele --help`）
 - ベースライン計測: 済み（2026-12-09。クリーンビルド 269 秒、再ビルド 12 秒、target 7.98 GB、G8 に既知の問題 1 件。
   G4 の「合格」は 0 件の実行だったと 2026-12-10 に訂正）。指標の基準値は、評価器による完了確認の 3 回目（[計測記録 §5](measurements/2026-12-10-evaluator-baseline.md)）
@@ -40,7 +40,9 @@ Favnir 言語そのものの ADR は [docs/adr/](../adr/) にあり、番号は�
   [停止と再開の確認](measurements/2026-12-28-run-limits.md)、[再試行と判断待ちの見本](measurements/data/2026-12-28-retry-events.json)、[試行前の容量不足の見本](measurements/data/2026-12-28-limit-events.json)を記録した。
 - DELE v0.8.0（偽の Worker の障害注入テスト）が完了（2026-12-29）。[spec](versions/v0.8.0/spec.md)・[plan](versions/v0.8.0/plan.md)・[tasks](versions/v0.8.0/tasks.md)。
   [9 シナリオの検証](measurements/2026-12-28-fault-injection.md)では、重複配送で保存が 1 回に限られ、強制終了後も指示を保って再開できた。観察画面用に [166 イベントの見本](measurements/data/2026-12-28-fault-events.json)と、[強制終了前後の 14 イベント](measurements/data/2026-12-28-crash-events.json)・[指示の原文](measurements/data/2026-12-28-crash-request.json)を用意した。
-- 次の v0.9.0 では、LLM が書いたコードを実行する前に、OS による分離、G2 の保護、G4 の扱い、GPU とモデルの運用を決める。
+- DELE v0.9.0（Ollama Worker で Favnir v110.1.0 を試す）は実装と代替試験まで進み、実モデルでの検証待ち。[ADR-008](adr/008-isolated-ollama-worker.md)・[spec](versions/v0.9.0/spec.md)・[plan](versions/v0.9.0/plan.md)・[tasks](versions/v0.9.0/tasks.md)。
+  2026-12-29 に設計を承認。Linux で制御し、候補の全コマンドを bubblewrap に分離する。2026-12-30 までに Linux で 1,321 件を確認。残る 16 件は Windows 固有。[実験前の調査](measurements/2026-12-29-ollama-preflight.md)で不足していた空き容量、GPU と `io_uring` の条件は未達。[検証記録](measurements/2026-12-29-ollama-validation.md)、[実験機の診断結果](measurements/data/2026-12-30-ollama-diagnostic.json)、[容量停止の 4 イベント](measurements/data/2026-12-29-ollama-limit-events.json)、[起動手順](../../loop/README.md#実験用の-ollamalinux)を用意した。
+- DELE v1.0.0（Walking Skeleton 宣言）の準備を開始。[ADR-009](adr/009-walking-skeleton.md)・[spec](versions/v1.0.0/spec.md)・[plan](versions/v1.0.0/plan.md)・[tasks](versions/v1.0.0/tasks.md)。[6 項目のうち 4 項目を確認](measurements/2026-12-30-walking-skeleton.md)。残りは同じ評価器での基準の分離評価と実モデルの合否・報告。宣言は保留している。
 
 ## ロードマップ（2026-12-10 承認、概要レベル）
 
@@ -82,7 +84,17 @@ DELE の各バージョンの spec / plan / tasks は `docs/dele/versions/vX.Y.Z
 
 - 各保存先で開始前 30 GB、処理中 15 GB、子孫のメモリは 12 GiB。Linux は監視、Windows は Job で制限する。確認できた試行の一時領域だけを片付ける。
 - 一つの実行は 6 時間・3 試行まで。同じ木の再評価、環境の故障や資源の不足では止まり、3 回目の不合格で人の判断を待つ。
-- G4 は v0.9.0 の実行前に改めて検討する。Windows 実機での Job、ロック、再解析ポイントの確認は持ち越す。
+- G4 の見直しは ADR-008 に記録した。Windows 実機での Job、ロック、再解析ポイントの確認は持ち越す。
+
+2026-12-29 に決まったこと（[ADR-008](adr/008-isolated-ollama-worker.md)）
+
+- Linux の bubblewrap に候補の全コマンドを分離し、同じ環境の専用 Ollama を使う。変更できるのは Favnir の依存 3 件の削除と対応する lock の整理だけ。
+- G4 の修正を確認できず、未検証を継続する。v1.0.0 宣言前の再検討は ADR-009 に記録した。実モデルによる合否と報告が得られるまで v0.9.0 は完了にしない。
+
+2026-12-30 に決まったこと（[ADR-009](adr/009-walking-skeleton.md)）
+
+- 既定の 6 項目と人の判断で確認する。AI 監査役の自動実行は次の段階へ送る。
+- G4 は未検証のまま 1.0.1 で再検討する。期限の変更は v0.9.0 完了後、1.0.0 への版上げと同時に行う。
 
 ## ADR
 
@@ -95,6 +107,8 @@ DELE の各バージョンの spec / plan / tasks は `docs/dele/versions/vX.Y.Z
 | [005](adr/005-state-store.md) | 状態はイベントの追記で残し、成果物を先に保存してから DB のトランザクションで確定する | 承認（2026-12-20） |
 | [006](adr/006-single-task-control.md) | 評価器と基準を別々に固定し、合格した候補だけを専用のローカル参照に保存する | 承認（2026-12-21） |
 | [007](adr/007-run-limits.md) | 試行ごとの資源確認、子孫の回収、停止と再試行の条件 | 承認（2026-12-28） |
+| [008](adr/008-isolated-ollama-worker.md) | Linux での候補の分離と実験用 Ollama Worker | 承認（2026-12-29） |
+| [009](adr/009-walking-skeleton.md) | Walking Skeleton の確認と G4 の次の見直し | 承認（2026-12-30） |
 
 状態機械とイベントの永続化は ADR-005 に、単一の書き手の再開手順は ADR-006 に記載。並列化したときの lease / fencing とバックアップからの復旧は未決定。
 
@@ -112,3 +126,6 @@ DELE の各バージョンの spec / plan / tasks は `docs/dele/versions/vX.Y.Z
 | [2026-12-27〜28](measurements/2026-12-27-observation.md) | 観察画面で使うコマンド、イベントと Worker の成果物、ゲートの途中経過（DELE v0.6.1） |
 | [2026-12-28](measurements/2026-12-28-run-limits.md) | 容量不足、再試行と人の判断待ちの見本、プロセス回収と実環境での停止（DELE v0.7.0） |
 | [2026-12-28〜29](measurements/2026-12-28-fault-injection.md) | 偽の Worker の 9 シナリオ、強制終了と再開、観察画面の読み取り確認（DELE v0.8.0） |
+| [2026-12-29](measurements/2026-12-29-ollama-preflight.md) | DELE v0.9.0 の実験前の実行条件と Worker に渡す依存関係の範囲 |
+| [2026-12-29](measurements/2026-12-29-ollama-validation.md) | DELE v0.9.0 の試行前停止、分離した基準の入力と代替試験 |
+| [2026-12-30](measurements/2026-12-30-walking-skeleton.md) | DELE v1.0.0 の 6 項目の確認、[人向け報告](measurements/2026-12-30-walking-skeleton-report.md)と実験記録の照合手順 |

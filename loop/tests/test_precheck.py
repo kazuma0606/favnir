@@ -467,6 +467,15 @@ def test_the_effective_config_is_found_regardless_of_case(setup: PrecheckSetup) 
     ]
 
 
+@pytest.mark.parametrize("variant", ["fav/.cargo/CONFIG.toml", "fav/.CARGO/config.toml", "FAV/.cargo/config.toml"])
+def test_alternative_spelling_cannot_hide_changes_to_the_linux_config(setup: PrecheckSetup, variant: str) -> None:
+    if (setup.candidate / variant).exists():
+        pytest.skip("大文字と小文字を区別するファイルシステムでの対照")
+    setup.write(variant, FAV_CONFIG)
+    setup.edit("fav/.cargo/config.toml", 'RUST_TEST_THREADS = "4"', 'RUST_TEST_THREADS = "1"')
+    assert [item.rule for item in setup.result().findings] == ["R1"]
+
+
 def test_new_lock_names_are_listed_up_to_five(setup: PrecheckSetup) -> None:
     extra = "".join(
         f'\n[[package]]\nname = "new{number}"\nversion = "1.0.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n'

@@ -2,6 +2,7 @@
 
 - **状態**　承認（2026-12-28）
 - **起票日**　2026-12-22
+- **追補**　2026-12-29　[ADR-008](008-isolated-ollama-worker.md) §3 で v0.9.0 の GPU と推論の予算・解放確認を決定。専用サーバーのメモリは子孫の上限に含めない。
 - **対象**　[DELE v0.7.0](../versions/v0.7.0/spec.md)
 - **関連**　[ADR-003](003-evaluator-trust-boundary.md) §4・§7、[ADR-004](004-disk-and-resource-budget.md)、[ADR-005](005-state-store.md) §3・§6、[ADR-006](006-single-task-control.md)
 

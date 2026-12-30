@@ -53,6 +53,7 @@ from dele.evaluator.workspace import (
 )
 from dele.paths import HomeGetter, check_drive_letter, is_within, normalize, overlaps, resolve_path_arg
 from dele.resources.budget import ResourceStop
+from dele.resources.isolation import ISOLATION
 from dele.resources.windows import check_binaries
 
 RESULT_FILE = "result.json"
@@ -305,6 +306,8 @@ def evaluate(request: EvalRequest, context: EvalContext) -> EvalResult:
     measure("fav_exe_bytes", lambda: file_size(session.fav_exe) if g1 is not None and g1.status is GateStatus.PASS else None)
     measure("free_bytes_end", lambda: free_bytes(request.target_root))
 
+    if context.sandbox is not None:
+        environment["isolation"] = {"mode": ISOLATION, "commands": list[JsonValue](context.sandbox.commands)}
     redact = session.redact
     return EvalResult(
         dele_version=__version__,
@@ -487,10 +490,10 @@ def _environment(session: Session) -> JsonObject:
         "python": platform_module.python_version(),
         "cpu_count": os.cpu_count(),
         # 候補の rust-toolchain があれば効くので、候補の fav/ で実行する
-        "rustc": capture([*tools.rustc, "-V"], cwd=session.fav_dir, env=env),
-        "cargo": capture([*tools.cargo, "-V"], cwd=session.fav_dir, env=env),
-        "wasm_pack": capture([*tools.wasm_pack, "--version"], cwd=session.candidate_root, env=env),
-        "git": capture([*tools.git, "--version"], cwd=session.candidate_root, env=env),
+        "rustc": capture([*tools.rustc, "-V"], cwd=session.fav_dir, env=env, sandbox=context.sandbox),
+        "cargo": capture([*tools.cargo, "-V"], cwd=session.fav_dir, env=env, sandbox=context.sandbox),
+        "wasm_pack": capture([*tools.wasm_pack, "--version"], cwd=session.candidate_root, env=env, sandbox=context.sandbox),
+        "git": capture([*tools.git, "--version"], cwd=session.candidate_root, env=env, sandbox=context.sandbox),
         "tools": {
             "cargo": tools.cargo[0],
             "rustc": tools.rustc[0],

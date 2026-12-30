@@ -17,6 +17,7 @@ from dele.precheck.tree import RepoGit
 from dele.resources.budget import Budget
 from dele.state.location import StateLocation
 from dele.state.machine import RunRecord
+from dele.worker.dependencies import LOCK, MANIFEST, DependencyTask
 from dele.worker.model import Message, WorkerRequest
 from dele.worker.worktree import control_repo
 
@@ -53,16 +54,24 @@ class Control:
                 or run.evaluator_commit != self.commit or self.commit != _clean_commit(self.evaluator, self.repo)):
             raise ConfigError("実行の版・ロードマップ・基準・評価器の固定を確認できません")
 
-    def request(self) -> WorkerRequest:
+    def dependencies(self) -> DependencyTask:
+        return DependencyTask.from_base(
+            self.repo.blob(f"{self.base}:{MANIFEST}"), self.repo.blob(f"{self.base}:{LOCK}"), BASE_CRATES,
+        )
+
+    def task_text(self) -> str:
         text = self.repo.blob(f"{self.base}:{ROADMAP}").decode("utf-8")
         _, marker, tail = text.partition(f"\n## {TITLE}\n")
         section = tail.split("\n## ", 1)[0].strip()
         if not marker or f"パッケージ数が {BASE_CRATES} より減る" not in section:
             raise ConfigError("基準に v110.1.0 のタスクまたは完了条件がありません")
+        return f"{TITLE}\n\n{section}"
+
+    def request(self) -> WorkerRequest:
         return WorkerRequest(
             role="実装", model_id="fake", files=(ROADMAP,), num_ctx=32768, max_tokens=8192, temperature=0.0, seed=1,
             messages=(Message("system", "変更を unified diff で返す。ロードマップと各版の手順書は変更しない。"),
-                      Message("user", f"{TITLE}\n\n{section}")),
+                      Message("user", self.task_text())),
         )
 
 

@@ -58,9 +58,10 @@ def test_packaged_baseline_is_read_from_the_evaluator_checkout() -> None:
     assert len(baseline.test_names) == 4643
     assert "driver::self_tests::bootstrap_full_self_hosting" in baseline.test_names
     assert set(baseline.known_failures) == {GateId.G4}
-    assert baseline.known_failures[GateId.G4].review_at == "0.9.0"
+    assert baseline.known_failures[GateId.G4].review_at == "1.0.0"
+    assert load_baseline(root, version="0.9.0").known_failures == baseline.known_failures
     with pytest.raises(ConfigError, match="既知の失敗 G4 の見直し"):
-        load_baseline(root, version="0.9.0")
+        load_baseline(root, version="1.0.0")
     # 2026-12-16 に基準コミットを評価器の G3・G6 で評価して作った一覧（v0.3.0 の spec 決めること 9）
     data = root / "docs/dele/measurements/data"
     assert baseline.ignored_test_names_path == (data / "2026-12-16-baseline-ignored-test-names.txt").resolve()
@@ -98,7 +99,7 @@ def test_minimal_baseline(tmp_path: Path) -> None:
 def test_known_failure_is_read(tmp_path: Path) -> None:
     baseline = load_baseline(make_root(tmp_path), toml_text=baseline_toml(known_failures={"G4": "メモリ"}))
 
-    assert dict(baseline.known_failures) == {GateId.G4: KnownFailure(reason="メモリ", review_at="0.9.0")}
+    assert dict(baseline.known_failures) == {GateId.G4: KnownFailure(reason="メモリ", review_at="1.0.0")}
 
 
 @pytest.mark.parametrize(("version", "reached"), [("0.6.9", False), ("0.7.0", True), ("0.7.1", True), ("1.0.0", True), ("0.10.0", True)])

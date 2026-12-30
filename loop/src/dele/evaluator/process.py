@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from dele.evaluator.model import StepResult
+from dele.resources.isolation import Sandbox
 from dele.resources.process import command
 
 
@@ -51,6 +52,7 @@ def run_step(
     log_name: str,
     timeout: float,
     redact: Redactor,
+    sandbox: Sandbox | None = None,
 ) -> StepResult:
     """``argv`` を実行し、出力を ``log_path`` に書く。
 
@@ -63,7 +65,10 @@ def run_step(
     error: str | None = None
     with log_path.open("wb") as log:
         try:
-            exit_code = command(argv, cwd=cwd, env=env, log=log, timeout=timeout).returncode
+            if sandbox is None:
+                exit_code = command(argv, cwd=cwd, env=env, log=log, timeout=timeout).returncode
+            else:
+                exit_code = sandbox.run(argv, cwd=cwd, env=env, log=log, timeout=timeout, label=log_name).returncode
         except subprocess.TimeoutExpired:
             timed_out = True
             log.write(f"\ndele: {timeout:g} 秒を過ぎたので、プロセスツリーごと止めました\n".encode())
@@ -82,10 +87,13 @@ def run_step(
     )
 
 
-def capture(argv: Sequence[str], *, cwd: Path, env: Mapping[str, str], timeout: float = 60) -> str | None:
+def capture(
+    argv: Sequence[str], *, cwd: Path, env: Mapping[str, str], timeout: float = 60, sandbox: Sandbox | None = None,
+) -> str | None:
     """短い出力（ツールのバージョンなど）を UTF-8 で読む。失敗したら ``None``。"""
     try:
-        completed = command(argv, cwd=cwd, env=env, timeout=timeout)
+        run = command if sandbox is None else sandbox.run
+        completed = run(argv, cwd=cwd, env=env, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired):
         return None
     if completed.returncode != 0:

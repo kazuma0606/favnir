@@ -8,7 +8,7 @@ from types import TracebackType
 from typing import Self
 
 from dele.errors import ConfigError
-from dele.state.location import check_file
+from dele.state.location import check_directory, check_file
 
 
 class StateBusy(Exception):
@@ -31,6 +31,16 @@ class WriterLock:
     def __init__(self, directory: Path):
         self.path = directory / "lock"
         self._fd: int | None = None
+
+    @classmethod
+    def for_evaluation(cls, common_dir: Path) -> Self:
+        """同じ Git で推論と評価が重ならないよう、状態の置き場をまたいで排他する。"""
+        directory = common_dir / "dele-eval"
+        if not check_directory(directory):
+            directory.mkdir(mode=0o700, exist_ok=True)
+            if not check_directory(directory):
+                raise ConfigError("評価用のディレクトリを作成できません")
+        return cls(directory)
 
     def __enter__(self) -> Self:
         if self._fd is not None:

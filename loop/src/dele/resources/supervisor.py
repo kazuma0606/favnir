@@ -25,6 +25,7 @@ class Request(NamedTuple):
     memory: int
     marker: str
     token: str
+    isolated: bool = False
 
 
 class Result(NamedTuple):
@@ -34,6 +35,8 @@ class Result(NamedTuple):
 
 
 def _run(request: Request, source: Stream, target: Stream) -> Result:
+    if request.isolated and sys.platform != "linux":
+        return Result(-1, 0, "isolation")
     if sys.platform == "win32":
         from .windows import execute
         return execute(request, source, target)
@@ -47,6 +50,9 @@ def _run(request: Request, source: Stream, target: Stream) -> Result:
         return Result(-1, 0, "monitor")
     if linux.disconnected():
         return Result(-1, 0, "cancel")
+    if request.isolated:
+        from .bubblewrap import execute
+        return execute(request, target)
     try:
         child = subprocess.Popen(
             request.argv, cwd=request.cwd, stdin=source.fileno(), stdout=target.fileno(),

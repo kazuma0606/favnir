@@ -27,7 +27,7 @@ uv run --directory loop dele config show
 ## 制御ループ（`dele run`・`dele resume`）
 
 [ADR-006](../docs/dele/adr/006-single-task-control.md) と [ADR-007](../docs/dele/adr/007-run-limits.md) に従い、1 実行で favnir v110.1.0 の依存の削除を 1 タスク扱う。
-未コミットの変更がないチェックアウトの `loop/` から起動する。偽の Worker を使い、事前検査を通過した候補を実際にビルド・評価する。
+未コミットの変更がないチェックアウトの `loop/` から起動する。既定の `--worker fake` では偽の Worker を使い、事前検査を通過した候補を実際にビルド・評価する。偽の Worker と単独の `dele eval` は信頼できる入力だけに用いる。
 Git は `show-ref --exists` に対応した版が必要。動作条件は[評価器の注意点](#評価の前に確認すること)を参照。
 
 ```bash
@@ -41,6 +41,49 @@ uv run --locked dele --state-dir ../../dele-state state verify
 - `--scenario` は試行順に最大 3 回指定できる。既定値は `correct`。指定が尽きると最後の応答を使う。たとえば `--scenario bad_patch --scenario correct` は最初に壊れたパッチを返し、次に正解のパッチを返す。選択肢は `run --help` にある。
 - 評価ごとに専用の空の target を使い、再ビルドは 3 回測る。クリーンビルドの追加計測は行わない。同じリポジトリのループ同士は評価を直列にする。単独の `dele eval` や別の `cargo test` を重ねない。
 - 合格した候補だけを `refs/dele/candidates/<run_id>` に保存する。`git show <ref>` で確認できる。評価済みの変更に加わるのは制御側がチェックした v110.1.0 の `tasks.md` だけ。作業中のブランチとロードマップは変更しない。
+
+### 実験用の Ollama（Linux）
+
+v0.9.0 は実モデルでの検証待ち。[検証記録](../docs/dele/measurements/2026-12-29-ollama-validation.md)に試行前停止と代替試験の結果をまとめた。
+
+[ADR-008](../docs/dele/adr/008-isolated-ollama-worker.md) の対象は v110.1.0 の 1 タスク。`run --worker ollama` を明示する。`--scenario` は併用できない。`--worker-timeout` は 1 回の Worker に与える秒数で、正の有限値を指定する。既定は Ollama が 600 秒、偽の Worker が 1 秒。`resume` でこれらの設定は変更できない。
+
+1. Linux の同一環境で、既存の専用 Ollama（`127.0.0.1:11435`）と `qwen3-coder:30b` を用意しておく。NVIDIA GPU 1 台、空き 12 GiB 以上、計算処理の競合なし、専用サーバーにロード済みモデルなしが必要。CPU 単独の実行は認めない。DELE はサービスの起動・停止、ダウンロード、別の接続先への切り替えを行わない。
+2. bubblewrap、利用者名前空間、分離内の `io_uring` とループバック、Rust の WASM ターゲット、Clippy、OpenSSL、wasm-pack、wasm-opt、基準に合う wasm-bindgen、オフラインの Cargo キャッシュが必要。既存の Rust と Cargo のツール、GPU を調べる `nvidia-smi` を PATH から使えるようにする。分離に失敗した場合は停止する。
+3. 同じ評価器で、変更していない基準の分離評価を先に行う。計測用と実験用の置き場は分ける。どちらもリポジトリの外を指定し、試行中は別の評価・ビルドを重ねない。
+
+#### 実行前に不足条件を調べる（任意）
+
+変更のない評価器で、既存の親ディレクトリの下にある未作成の計測先を指定する。
+
+```bash
+uv run --locked python ../docs/dele/measurements/scripts/check_ollama_baseline.py --diagnose --state-dir ../../dele-baseline
+```
+
+- JSON の `checks` に `disk`、`gpu`、`settings`、`toolchain`、`namespace`、`tools`、`offline`、`ollama` を記録する。`ok` は確認済み、`blocked` は不足や異常、`skipped` は前提がそろわず未実施。空き容量は `disk.free_bytes` の `state` と `git` で読める。全項目確認時のみ `ready=true` で終了コード 0。それ以外は 3。
+- 検査を始められない場合や中断した場合は `checks.setup.resource` を見る。`location` は保存先、`checkout` は評価器や基準、`busy` は実行中の排他を確認する。`process` では子孫の終了を確認するまで、計測先の親に残った `.dele-diagnose-*` を保全する。
+- 同じ Git の評価と排他し、使い捨ての領域で検査する。指定した計測先や DB は作らない。ローカルの全条件を確認できた場合だけ、専用 Ollama に版、モデル一覧、ロード状態を問い合わせる。推論、モデルのロード・解放、候補の作成、ビルド、評価はしない。
+
+#### 基準を計測する
+
+診断と同じ計測先を指定できる。基準計測と本実行では、その都度、同じ Git での排他と上位の設定を調べる。オフライン依存を確認した後も、空き容量が開始時の条件を満たす場合だけ専用 Ollama に問い合わせる。
+
+```bash
+uv run --locked python ../docs/dele/measurements/scripts/check_ollama_baseline.py --state-dir ../../dele-baseline
+```
+
+計測用にはまだ存在しないディレクトリを指定する。空き容量や環境に問題があれば停止する。推論は行わず、専用サーバーのモデル情報と空きを照会する。計測が終わると `e/<step_id>/baseline.json` に結果と成果物の対応表、同じ階層の `out/` に原本が残る。計測用のストアにはイベントを追加しないため、基準の成果物は `baseline.json` と `out/` で確認する。判定が `pass` で G4 の未検証、分離の実施、645 パッケージを確認できた場合に、次のコマンドで実験に進む。
+
+```bash
+uv run --locked dele --state-dir ../../dele-ollama state init
+uv run --locked dele --state-dir ../../dele-ollama run --worker ollama --json
+uv run --locked dele --state-dir ../../dele-ollama state events --json
+uv run --locked dele --state-dir ../../dele-ollama state verify
+```
+
+指示は基準のロードマップの該当節、`fav/Cargo.toml` と [Cargo.lock の抜粋](../docs/dele/measurements/2026-12-29-ollama-preflight.md)から構成する。文脈長 32,768、出力枠 8,192、温度 0、seed 1。再試行時は直前の不合格の分類を追記する。応答全文をパッチとして検査し、`tonic`・`prost`・`petgraph` の直接依存を外して lock を整理した 2 ファイルだけを作業ツリーへ反映する。
+
+候補のビルド、Clippy、テスト、生成したプログラム、再ビルド、WASM はネットワークを分けた bubblewrap 内で実行する。WASM のツールは `--mode no-install` を使う。制御側で終了の証拠、ログ、G8 の差分、実行時の環境とゲートの順序を照合する。`attempts=0` は試行に入る前の停止。`stop_reason` と `detail`、`run.stopped` の `resources.json` を確認する。`needs_human` では新たな実行を始めず人の判断を待つ。
 
 ### 停止条件
 
@@ -67,7 +110,13 @@ uv run --locked dele --state-dir ../../dele-state state verify
 終了コードは合格が 0、不合格で判断待ちが 1、引数や設定の誤りが 2、環境の故障・資源不足・中断した試行などが 3、Ctrl+C と試験用の `crash` が 130。
 報告は拡張子のない Markdown の成果物。リンクから過去の試行と根拠を読める。公開前にはパスや個人情報を確認する。
 
-正解パッチを 1 試行だけ評価した記録は、実行時と同じチェックアウトで `uv run --locked python ../docs/dele/measurements/scripts/verify_single_task.py --state-dir ../../dele-state <run_id>` を使って照合できる。ビルドは繰り返さない。
+Ollama の終了済みの記録は、実行時と同じチェックアウトで次のように照合する。試行前停止、途中の応答と再試行、事前検査の変更先と要約、評価の分離、候補の保存と後片付けを確認する。JSON に指示や返答の本文は含めない。`temporary` は評価用の一時領域を使わなかった場合は `none`、掃除済みなら `removed`、異常時に削除を見送った場合は `retained`。照合できた場合の終了コードは 0。試行の合否は `attempts`、実行の停止理由は `stop_reason` で確認する。再開・推論・評価は起動しない。
+
+```bash
+uv run --locked python ../docs/dele/measurements/scripts/verify_ollama_run.py --state-dir ../../dele-ollama "$run_id"
+```
+
+偽の Worker の正解パッチを 1 試行だけ評価した記録は、実行時と同じチェックアウトで `uv run --locked python ../docs/dele/measurements/scripts/verify_single_task.py --state-dir ../../dele-state <run_id>` を使って照合できる。ビルドは繰り返さない。
 既定では合格と採用を要求する。[実評価の記録](../docs/dele/measurements/2026-12-21-single-task.md)のように、不合格と保存されなかったことを調べる場合は、失敗したゲートごとに `--expect-failure G3` などを付ける。
 
 ### 途中で止まった場合
@@ -122,8 +171,8 @@ uv run --locked --project loop dele eval --candidate "$W\wt" --target-dir "$W\ta
 - 候補の上位にある Cargo、Rust、Clippy、Favnir の設定と Cargo ホームの設定を点検する。評価先とキャッシュへの書き込みも試す。G3 の Favnir のキャッシュは `HOME`、未設定なら `USERPROFILE` の下の `.fav/cache` にある。
 - G3 には `openssl` と、Linux では `io_uring` を初期化できる実行環境が必要。PowerShell から使う場合は Git の `mingw64\bin` などを PATH に含める。Windows ではビルド前に残った `deps/fav-*.exe` のロックも確かめる。G6 の `fav fmt --check` のため、作業ツリーを LF で作成する。
 - G7 は `wasm-pack`、`wasm-opt` と基準の `crates/favnir-wasm/Cargo.lock` と同じ版の `wasm-bindgen`（0.2.121）が必要。必要なキャッシュとツールはあらかじめ用意する。
-- GPU を検出したときは `nvidia-smi` で空きと計算中のプロセスを調べ、使用中・空きなし・不明なら停止する。Windows は照会できなければ停止する。ほかの Ollama への接続、モデルの解放、CPU だけを使う推論の判定は行わない。
-- **G4（自己コンパイル）は未検証**。基準では Stage 2 でメモリを使い果たす。v0.9.0 の実行前に見直す。R4 と G3 の `bootstrap_*` の保護を継続する。
+- GPU を検出したときは `nvidia-smi` で空きと計算中のプロセスを調べ、使用中・空きなし・不明なら停止する。Windows は照会できなければ停止する。単独の `dele eval` は Ollama に接続しない。`run --worker ollama` では推論先を確認し、応答後と評価前にモデルの解放を確かめる。
+- **G4（自己コンパイル）は未検証**。基準では Stage 2 でメモリを使い果たす。v1.0.0 の宣言前に見直す。R4 と G3 の `bootstrap_*` の保護を継続する。
 
 ビルド前に実行条件を満たせなければ環境の問題として停止する。単独の `dele eval` では `run` 全体の時間・ディスク予算や一時領域の掃除を行わない。
 
@@ -220,6 +269,8 @@ uv run --locked dele --state-dir ../../dele-state state artifact "$sha256"
 
 - `events`（`dele.state.events/1`）は指定した `seq` より後に確定したイベントを昇順で返す。初回は全件。次からは画面で処理した末尾を `--after` に渡す。`show` と同じく書き手のロックは取らない
 - `artifact` は `artifacts[].sha256` を受け取り、確定した参照・サイズ・SHA-256 を確かめて元のバイト列を標準出力へ書く。Worker の指示は `step.started`、返答とパッチは `step.finished` に付く
+- Ollama の `worker` では `step.started` の `payload.intent` に `worker`、`model_id`、`timeout_seconds`、`request`（指示の SHA-256）を記録する。`step.finished` の `payload.summary` には取得できた `response`、`patch`、`input_tokens`、`output_tokens`、`model_digest`、`server_version`、`gpu_free_mib`、`size_vram`（バイト）、`released`、`gpu_free_after_mib` を含める。途中の応答は `partial=true`。本文が完結しても解放を確認できなければパッチの適用を止める
+- `evaluate` の `payload.intent.isolation` は分離の指定。実施の確認には `step.finished` の `payload.summary.isolation` と `result.json` の `environment.isolation.commands` を使う
 - `run.started` の `resources.json` は上限、`attempt.started` の同名の成果物は試行開始時の観測を含む。開始前の容量不足などでは `run.stopped` に観測を付ける
 - `evaluate` と `cleanup` の `step.started` の `payload.intent.resources` に観測を残す。`cleanup` の `step.finished` の `payload.summary.temporary` は `none`（評価なし）、`removed`（削除済み）、`retained`（保全）。復旧時など値がない場合がある
 - 制御ループから起動した評価器が環境や資源の問題で止まったとき、今回の照合用の値を含む `resource-stop.json` があれば検証し、成果物に残す。中断時に確定していたゲートの結果が含まれることもある

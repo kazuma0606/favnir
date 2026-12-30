@@ -144,6 +144,7 @@ def _dispatch(
 def command(
     argv: Sequence[str], *, cwd: Path, env: Mapping[str, str], timeout: float = 300,
     data: bytes | None = None, merge: bool = False, log: Stream | None = None, memory: int = MEMORY_BYTES,
+    isolated: bool = False,
 ) -> subprocess.CompletedProcess[bytes]:
     """終了を確定してから出力を返す。ログの指定時は stdout と stderr をそこにまとめる。"""
     directory = _DIRECTORY.get()
@@ -161,7 +162,7 @@ def command(
     body = data or b""
     with tempfile.TemporaryFile("w+b") as reply, tempfile.TemporaryFile("w+b") as errors:
         request = Request([str(executable), *argv[1:]], str(cwd), len(body), merge or log is not None, log is not None,
-                          memory, *_mark(directory))
+                          memory, *_mark(directory), isolated)
         _dispatch(request, env, timeout, body, reply, log or errors, budget)
         if directory:
             ensure_idle(directory)
@@ -174,6 +175,10 @@ def command(
             budget.peak_bytes = max(budget.peak_bytes, result.peak)
         if result.status == "memory":
             raise ResourceStop("memory", f"子孫のメモリが {memory} バイトの上限に達しました", limit=True)
+        if result.status == "isolation":
+            raise ResourceStop("isolation", "bubblewrap の分離、起動または終了を確認できません")
+        if result.status == "output":
+            raise ResourceStop("output", "分離内のコマンドの出力が上限を超えました", limit=True)
         if result.status == "spawn":
             raise OSError("コマンドを起動できません")
         if result.status != "ok":

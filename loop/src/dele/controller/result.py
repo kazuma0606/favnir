@@ -14,6 +14,8 @@ from dele.evaluator.model import (
     ALL_GATES, SCHEMA, GateId, GateResult, GateStatus, JsonObject, JsonValue, Verdict, is_complete, verdict_of,
 )
 from dele.evaluator.run import STOP_FILE
+from dele.resources.isolation import ISOLATION
+from dele.resources.readiness import MIN_GPU_MIB
 from dele.state.artifacts import ArtifactStore
 from dele.state.location import check_directory, check_file
 from dele.state.model import ArtifactRef, StepState
@@ -28,6 +30,7 @@ class Evaluation:
     candidate: Path
     area: Path
     receipt: str
+    isolated: bool = False
 
     @property
     def target(self) -> Path:
@@ -142,6 +145,36 @@ def _check_gates(report: JsonObject, exit_code: int) -> tuple[Verdict, list[Gate
     return verdict, gates, logs
 
 
+def _check_isolation(report: JsonObject, gates: list[GateResult], logs: set[str]) -> None:
+    """分離済みの全呼び出しを順番まで照合する。ログ内の自己申告は使わない。"""
+    env = _object(report.get("environment"))
+    checks = _object(env.get("readiness"))
+    proof = _object(env.get("isolation"))
+    names = ["git", "cargo", "rustc", "cargo", "openssl", "wasm-pack", "wasm-opt", "wasm-bindgen"]
+    free = checks.get("gpu_free_mib")
+    if (checks.get("isolation") != ISOLATION or checks.get("io_uring") != "available"
+            or checks.get("gpu") != "idle" or type(free) is not int or free < MIN_GPU_MIB
+            or checks.get("offline") != "resolved"
+            or checks.get("checked_tools") != names or proof.get("mode") != ISOLATION):
+        raise ResultError("分離内の実行条件を確認できません")
+    expected = [f"probe/{name}" for name in [*names, "rustc", "cargo", "wasm-pack", "git"]]
+    entries: list[str] = []
+    for gate, raw in zip(gates, _array(report.get("gates")), strict=True):
+        if gate.id == GateId.G7 and gates[0].status == GateStatus.PASS:
+            for i in range(1, 4):
+                metric = f"logs/{len(entries) + 1:02d}-metric-rebuild-{i}.log"
+                entries.append(metric)
+                logs.add(metric)
+        for item in _array(_object(raw).get("steps")):
+            step = _object(item)
+            name = f"logs/{len(entries) + 1:02d}-{step.get('name')}.log"
+            if name != step.get("log"):
+                raise ResultError("分離内で実行した順番とログが一致しません")
+            entries.append(name)
+    if proof.get("commands") != [*expected, *entries]:
+        raise ResultError("分離済みのコマンドと評価の記録が一致しません")
+
+
 def _summary(report: JsonObject, gates: list[GateResult], verdict: Verdict) -> JsonObject:
     metrics = _object(report.get("metrics"))
     g3 = next(g for g in gates if g.id == GateId.G3)
@@ -208,6 +241,16 @@ def _resource_stop(job: Evaluation, store: ArtifactStore) -> Evidence | None:
     return Evidence(StepState.ERROR, summary, (store.put_bytes(data, STOP_FILE),))
 
 
+def check_result_sections(report: JsonObject, exit_code: int, *, isolated: bool) -> tuple[Verdict, JsonObject, set[str]]:
+    """評価時と保存済みの記録の確認で、同じゲートと分離の照合を行う。"""
+    verdict, gates, logs = _check_gates(report, exit_code)
+    summary = _summary(report, gates, verdict)
+    if isolated:
+        _check_isolation(report, gates, logs)
+        summary["isolation"] = ISOLATION
+    return verdict, summary, logs
+
+
 def read_evidence(control: Control, job: Evaluation, exit_code: int, store: ArtifactStore) -> Evidence:
     if not all(check_directory(path) for path in (job.area.parent, job.area, job.out)):
         raise ResultError("評価の出力先がありません")
@@ -221,8 +264,7 @@ def read_evidence(control: Control, job: Evaluation, exit_code: int, store: Arti
     data = path.read_bytes()
     report = _object(cast(JsonValue, json.loads(data.decode("utf-8"), object_pairs_hook=_unique)))
     _check_origin(report, control, job)
-    verdict, gates, logs = _check_gates(report, exit_code)
-    summary = _summary(report, gates, verdict)
+    verdict, summary, logs = check_result_sections(report, exit_code, isolated=job.isolated)
     result = store.put_bytes(data, "result.json")
     refs = [result, *_save_logs(store, job.out, logs)]
     for name in ("test-names.txt", "ignored-test-names.txt", "g3-missing.txt", "g3-added.txt",

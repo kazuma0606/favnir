@@ -1,0 +1,44 @@
+{
+  "ready": false,
+  "base_commit": "9f319ac677a9ea53a168f9972d7a78571986d230",
+  "evaluator_commit": "16044132d7d679513cf434661698b8630a81e390",
+  "model_id": "qwen3-coder:30b",
+  "start_bytes": 30000000000,
+  "gpu_min_mib": 12288,
+  "checks": {
+    "disk": {
+      "status": "blocked",
+      "resource": "disk",
+      "detail": "state の空き 23990951936 バイトが 30000000000 バイトを下回りました",
+      "free_bytes": {
+        "state": 23990951936,
+        "git": 23990951936
+      }
+    },
+    "gpu": {
+      "status": "blocked",
+      "resource": "gpu",
+      "detail": "推論には競合のない NVIDIA GPU 1 台と 12 GiB 以上の空きが必要です"
+    },
+    "settings": {
+      "status": "ok"
+    },
+    "toolchain": {
+      "status": "ok"
+    },
+    "namespace": {
+      "status": "blocked",
+      "resource": "io_uring",
+      "detail": "分離内で G3 に必要な io_uring を初期化できません"
+    },
+    "tools": {
+      "status": "ok"
+    },
+    "offline": {
+      "status": "skipped"
+    },
+    "ollama": {
+      "status": "skipped"
+    }
+  }
+}

@@ -1,0 +1,1 @@
+{"start_bytes": 30000000000, "abort_bytes": 15000000000, "memory_bytes": 12884901888, "memory_method": "rss_sum", "poll_seconds": 0.25, "memory_poll_ms": 100, "run_seconds": 21600, "max_attempts": 3, "worker": "ollama", "model_id": "qwen3-coder:30b", "isolation": "bubblewrap", "worker_timeout_seconds": 600.0}

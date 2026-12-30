@@ -70,9 +70,11 @@ from dele.state.run import format_init, format_verify, state_artifact, state_eve
 from dele.state.store import StateWriter, VerifyReport, WriterBroken
 from dele.textio import ensure_utf8_stdio
 from dele.resources.budget import ResourceStop
+from dele.resources.isolation import LinuxTools, Sandbox, isolation_error
 from dele.resources.process import UnconfirmedProcess, monitor
 from dele.resources.readiness import inspect_environment
 from dele.worker import FakeWorker, Scenario, WorkerCrash
+from dele.worker.ollama import DEFAULT_WORKER_SECONDS, OllamaWorker
 
 _NONE_TEXT = "(なし)"
 # 中断のときに読み直す result.json の大きさの上限（評価器が書くものは数百 KB。候補が置いた巨大なファイルを読まない）
@@ -152,6 +154,7 @@ def _build_parsers() -> _Parsers:
         color=False,
     )
     evaluate_parser.add_argument("--receipt-stdin", action="store_true", help=argparse.SUPPRESS)
+    evaluate_parser.add_argument("--isolate", action="store_true", help=argparse.SUPPRESS)
     evaluate_parser.add_argument("--candidate", required=True, metavar="PATH", help="評価する作業ツリー（git worktree add で作ったもの）")
     evaluate_parser.add_argument("--target-dir", required=True, metavar="PATH", help="ビルド生成物の置き場（候補の外。使い回す）")
     evaluate_parser.add_argument("--out", required=True, metavar="PATH", help="結果とログの置き場（存在しないか空のディレクトリ）")
@@ -196,7 +199,10 @@ def _build_parsers() -> _Parsers:
     events.add_argument("--after", type=_sequence, default=0, metavar="SEQ", help="指定した seq より後だけを表示する")
     artifact = state_commands.add_parser("artifact", help="確定した成果物を検証してそのまま出力する", color=False)
     artifact.add_argument("sha256", metavar="SHA256", help="イベントの artifacts にある SHA-256（小文字 64 桁）")
-    run = commands.add_parser("run", help="偽の Worker で v110.1.0 のタスクを最大 3 試行まで進める", color=False)
+    run = commands.add_parser("run", help="v110.1.0 のタスクを最大 3 試行まで進める", color=False)
+    run.add_argument("--worker", choices=("fake", "ollama"), default="fake", help="Worker の種類（既定 fake）")
+    run.add_argument("--worker-timeout", type=_positive_float, metavar="SECONDS",
+                     help=f"Worker 1 回の時間上限（秒、既定 fake 1、ollama {DEFAULT_WORKER_SECONDS:g}）")
     run.add_argument("--scenario", choices=[item.value for item in Scenario], action="append",
                      help="試行順に最大 3 回指定。以降は最後の指定を使う（既定 correct）")
     run.add_argument(
@@ -246,6 +252,7 @@ def main(
     if command in {"run", "resume"}:
         return _loop(state_dir=args.state_dir, config_path=args.config, as_json=args.json,
                      run_id=getattr(args, "run_id", None), scenario=getattr(args, "scenario", None),
+                     worker_kind=getattr(args, "worker", None), worker_timeout=getattr(args, "worker_timeout", None),
                      eval_timeout=getattr(args, "eval_timeout", DEFAULT_TIMEOUT_SECONDS))
     if command == "state":
         if args.state_command is None:
@@ -265,7 +272,7 @@ def main(
             timeout=args.timeout,
         )
         eval_json: bool = args.json
-        return _eval(options, as_json=eval_json, context=eval_context, receipt_stdin=args.receipt_stdin)
+        return _eval(options, as_json=eval_json, context=eval_context, receipt_stdin=args.receipt_stdin, isolate=args.isolate)
     if command == "precheck":
         precheck_options = PrecheckOptions(candidate=args.candidate, base=args.base)
         precheck_json: bool = args.json
@@ -278,8 +285,11 @@ def main(
 def _loop(
     *, state_dir: str | None, config_path: str | None, as_json: bool,
     run_id: str | None, scenario: list[str] | None, eval_timeout: float,
+    worker_kind: str | None, worker_timeout: float | None,
 ) -> int:
     try:
+        if worker_kind == "ollama" and scenario:
+            raise ConfigError("--scenario は偽の Worker 専用です")
         config = load_config(state_dir=state_dir, config_path=config_path)
         context = default_state_context()
         location = open_location(config, context)
@@ -287,8 +297,12 @@ def _loop(
             control = default_control(location)
             if run_id is None:
                 control = replace(control, eval_timeout_seconds=eval_timeout)
-                workers = tuple(FakeWorker(name) for name in (scenario or [Scenario.CORRECT]))
-                result = run_once(writer, control, workers[0], followups=workers[1:])
+                if worker_kind == "ollama":
+                    worker = OllamaWorker(control.repo.env, control.evaluator.root)
+                    result = run_once(writer, control, worker, timeout_seconds=worker_timeout)
+                else:
+                    workers = tuple(FakeWorker(name) for name in (scenario or [Scenario.CORRECT]))
+                    result = run_once(writer, control, workers[0], followups=workers[1:], timeout_seconds=worker_timeout)
             else:
                 result = resume(writer, control, run_id)
     except UnconfirmedProcess as error:
@@ -412,12 +426,16 @@ def _config_fields(config: Config) -> dict[str, str | list[str] | None]:
     }
 
 
-def _eval(options: EvalOptions, *, as_json: bool, context: EvalContext | None, receipt_stdin: bool) -> int:
+def _eval(
+    options: EvalOptions, *, as_json: bool, context: EvalContext | None, receipt_stdin: bool, isolate: bool,
+) -> int:
     # (A) 評価して result.json を書き終えるまで
     out_dir: Path | None = None
     result: EvalResult | None = None
     receipt: str | None = None
     try:
+        if isolate and (not receipt_stdin or context is not None or options.gates or options.clean_builds or options.rebuilds != 3):
+            raise ConfigError("分離評価は制御側の固定した引数で起動してください")
         if receipt_stdin:
             # コマンド行やビルドの環境変数には残さず、判定の後で結果に加える。
             receipt = sys.stdin.read(65)
@@ -435,6 +453,14 @@ def _eval(options: EvalOptions, *, as_json: bool, context: EvalContext | None, r
             env = restricted_env(resolved.env, (resolved.evaluator.root, request.candidate.root,
                                                 request.out_dir, request.target_root))
             resolved = replace(resolved, env=env, tools=resolve_tools(env, platform=resolved.platform))
+            if isolate:
+                area = request.target_root.parent
+                if request.out_dir != area / "out" or request.target_root != area / "target":
+                    raise isolation_error("分離用の置き場が一致しません")
+                protected = (*resolved.evaluator.protected, request.candidate.root, area)
+                tools = LinuxTools.discover(env, resolved.evaluator.root, protected)
+                box = Sandbox.create(tools, request.candidate.root, request.target_root, area / "tmp")
+                resolved = replace(resolved, sandbox=box)
             checks = inspect_environment(request, resolved)
             result = evaluate(request, resolved)
             result.environment["readiness"] = checks
